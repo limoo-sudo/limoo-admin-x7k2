@@ -61,6 +61,7 @@ table.wk{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed
 .wk td button{width:100%;height:100%;min-height:46px;border:0;background:none;color:var(--fg);font:inherit;font-size:20px;cursor:pointer}
 .wk td.sel{background:var(--sel)}.wk td.sel button{color:var(--selfg)}
 .wkn .back{padding:6px 0}
+.cdesc{font-size:13px;line-height:1.85;margin:2px 0 14px}.lastl{border:0;background:none;color:var(--mute);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 0}
 .car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;margin:6px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.car::-webkit-scrollbar{display:none}.car img{flex:0 0 100%;width:100%;aspect-ratio:4/3;object-fit:cover;scroll-snap-align:start;display:block}
 .dots{display:flex;justify-content:center;gap:6px;margin:0 0 12px}.dots i{width:6px;height:6px;border-radius:3px;background:var(--line)}.dots i.on{background:var(--sel)}
 .ntc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:16px;font-size:13px;line-height:1.8}.agr{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;cursor:pointer}.agr input{width:22px;height:22px;accent-color:#9FC3DA;flex:none}
@@ -101,9 +102,9 @@ const Api={
   const{data,error}=await SB.rpc('create_booking_v3',{p_name:c.name,p_tel:c.tel,p_email:c.mail||null,p_line:lineToken(),p_items:S.cart.map(e=>e.sel.id),p_options:[...new Set(S.cart.flatMap(e=>[...e.opts]))],p_start:new Date(`${S.date}T${fmt(S.time)}:00+09:00`).toISOString(),p_memo:c.memo||null,p_kana:c.kana||null});
   if(error)throw error;return{id:'LM'+String(data.id).slice(0,6).toUpperCase(),price:data.price,minutes:data.minutes}}};
 let SET={hours:null,closedW:[3],closedD:new Set(),o:540,c:1200};
-Api.loadSettings=async()=>{const[a,b]=await Promise.all([SB.from('salon_settings').select('hours,closed_weekdays,opt_map,max_days,sameday,lead_minutes,tax_label,cat_photos,notice_rules,notice_before,'+BCOLS).eq('id',1).single(),SB.from('closed_dates').select('date')]);
+Api.loadSettings=async()=>{const[a,b]=await Promise.all([SB.from('salon_settings').select('hours,closed_weekdays,opt_map,max_days,sameday,lead_minutes,tax_label,cat_photos,cat_desc,notice_rules,notice_before,'+BCOLS).eq('id',1).single(),SB.from('closed_dates').select('date')]);
  if(a.error||b.error)throw a.error||b.error;brandApply(a.data);const hs=Object.values(a.data.hours);
- SET={hours:a.data.hours,closedW:a.data.closed_weekdays||[],closedD:new Set(b.data.map(x=>x.date)),optMap:a.data.opt_map||null,photos:a.data.cat_photos||{},nr:a.data.notice_rules||'',nb:a.data.notice_before||'',maxDays:a.data.max_days??50,sameday:a.data.sameday!==false,lead:a.data.lead_minutes??30,tax:!!a.data.tax_label,o:Math.min(...hs.map(h=>toMin(h.open))),c:Math.max(...hs.map(h=>toMin(h.close)))}};
+ SET={hours:a.data.hours,closedW:a.data.closed_weekdays||[],closedD:new Set(b.data.map(x=>x.date)),optMap:a.data.opt_map||null,photos:a.data.cat_photos||{},cdesc:a.data.cat_desc||{},nr:a.data.notice_rules||'',nb:a.data.notice_before||'',maxDays:a.data.max_days??50,sameday:a.data.sameday!==false,lead:a.data.lead_minutes??30,tax:!!a.data.tax_label,o:Math.min(...hs.map(h=>toMin(h.open))),c:Math.max(...hs.map(h=>toMin(h.close)))}};
 function tooSoon(s,m){const n=new Date(),today=dstr(n),nm=n.getHours()*60+n.getMinutes(),lim=new Date(n.getFullYear(),n.getMonth(),n.getDate()+(SET.maxDays??50));
  if(s>dstr(lim))return true;if(s===today&&SET.sameday===false)return true;if(s===today&&m<nm+(SET.lead??30))return true;return false}
 const TX=()=>SET.tax?'（税込）':'';
@@ -121,6 +122,12 @@ const BCOLS='shop_name,shop_sub,logo_path,color_acc,color_sel';
 function brandApply(d){if(!d)return;BR={name:d.shop_name||'limoo',sub:d.shop_sub??'',logo:d.logo_path?(/^(data:|blob:|https?:)/.test(d.logo_path)?d.logo_path:SB.storage.from('menu').getPublicUrl(d.logo_path).data.publicUrl):null};
  const r=document.documentElement.style;if(d.color_acc)r.setProperty('--acc',d.color_acc);if(d.color_sel)r.setProperty('--sel',d.color_sel);document.title=document.title.replace(/^limoo/,BR.name)}
 function logoHtml(){const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));return BR.logo?`<img class="logo-img" src="${BR.logo}" alt="${e(BR.name)}">`:`<div class="logo">${e(BR.name)}</div>${BR.sub?`<div class="logo-sub">${e(BR.sub)}</div>`:''}`}
+/* ===== 前回と同じメニュー ===== */
+function findItem(id){for(const m of MENUS){if(m.rows)for(const r of m.rows)for(let i=0;i<r.cells.length;i++){const c=r.cells[i];if(c&&c.id===id)return{menu:m,sel:{...c,name:`${r.name} ${m.period[i]}`}}}
+ if(m.groups)for(const g of m.groups)for(const it of g.items)if(it.id===id)return{menu:m,sel:it}}return null}
+function lastCart(){const L=S.last;if(!L)return[];const cart=[];(L.items||[]).forEach(id=>{const f=findItem(id);if(f&&!cart.some(e=>e.sel.id===id))cart.push({menu:f.menu,sel:f.sel,opts:new Set(),none:true})});
+ (L.options||[]).forEach(o=>{const e=cart.find(e=>e.menu.options.some(x=>x.id===o));if(e){e.opts.add(o);e.none=false}});return cart}
+function useLast(){const cart=lastCart();if(!cart.length){S.last=null;render();return}const e=cart[cart.length-1];S.cart=cart;S.menu=e.menu;S.sel=e.sel;S.opts=e.opts;S.none=e.none;S.optsDone=true;return goDate()}
 function msgOf(e){const m=(e&&(e.message||''))+'',c=e&&e.code;
  if(c==='23P01'||/no_overlap|exclusion/.test(m))return'その時間はたった今埋まってしまいました。別の時間をお選びください。';
  if(/too_many/.test(m))return'ご予約の上限に達しています。お手数ですが、お電話またはLINEでご連絡ください。';
@@ -129,6 +136,8 @@ function msgOf(e){const m=(e&&(e.message||''))+'',c=e&&e.code;
 async function init(){const A=document.getElementById('app');
  if(!SB){A.innerHTML='<p class="sub" style="text-align:center;padding:30vh 20px 0">予約システムの準備中です。</p>';return}
  const lr=await lineInit(false);if(lr==='redirect')return;
+ if(lr){try{const{data}=await SB.rpc('my_last_menu',{p_id_token:lr});if(data&&data.items&&data.items.length)S.last=data}catch(e){}}
+ if(!S.last){try{const l=JSON.parse(localStorage.getItem('limoo_last')||'null');if(l&&l.items&&l.items.length)S.last=l}catch(e){}}
  if(lr){try{const{data}=await SB.rpc('my_profile',{p_id_token:lr});if(data)S.cust={name:data.name||'',kana:data.kana||'',tel:data.tel||'',mail:data.email||'',memo:''}}catch(e){}}
  if(!S.cust.name){try{const c=JSON.parse(localStorage.getItem('limoo_cust')||'null');if(c&&c.name)S.cust={name:c.name,kana:c.kana||'',tel:c.tel||'',mail:c.mail||'',memo:''}}catch(e){}}
  try{await Api.loadSettings()}catch(e){}
@@ -164,10 +173,10 @@ function render(){
  let bar='';
  if(k==='menu'){
   if(S.cart.length){const t=total();bar=barHtml('日時選択へ進む',false,'goDate()',`合計 ${t.min}分 / ${yen(t.price)}${TX()}`)}
-  h+=`<h2>メニューを選択</h2><p class="sub">${S.cart.length?'追加するメニューのカテゴリーをお選びください':'ご希望のカテゴリーをお選びください'}</p>`+(S.cart.length?`<div class="card" style="cursor:default"><div class="mute" style="margin-bottom:6px">選択中のメニュー</div>${S.cart.map((e,i)=>{const t=eTot(e);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><div style="flex:1">${esc(e.menu.name)} ${esc(e.sel.name)}${t.L.length?`<div class="mute">＋${t.L.map(o=>esc(o.name)).join('、')}</div>`:''}<div class="mute">${yen(t.price)} / ${t.min}分</div></div><button class="back" onclick="rmCart(${i})">削除</button></div>`}).join('')}</div>`:'')+MENUS.map(m=>`<button class="card" onclick="pickMenu('${m.id}')"><div class="row"><div>${m.name}${m.desc?`<div class="mute">${m.desc}</div>`:''}</div><span class="mute">›</span></div></button>`).join('');
+  h+=`<h2>メニューを選択</h2><p class="sub">${S.cart.length?'追加するメニューのカテゴリーをお選びください':'ご希望のカテゴリーをお選びください'}</p>`+(!S.cart.length&&lastCart().length?`<div style="text-align:right;margin:-8px 0 6px"><button class="lastl" onclick="useLast()">前回と同じメニューで予約 ›</button></div>`:'')+(S.cart.length?`<div class="card" style="cursor:default"><div class="mute" style="margin-bottom:6px">選択中のメニュー</div>${S.cart.map((e,i)=>{const t=eTot(e);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><div style="flex:1">${esc(e.menu.name)} ${esc(e.sel.name)}${t.L.length?`<div class="mute">＋${t.L.map(o=>esc(o.name)).join('、')}</div>`:''}<div class="mute">${yen(t.price)} / ${t.min}分</div></div><button class="back" onclick="rmCart(${i})">削除</button></div>`}).join('')}</div>`:'')+MENUS.map(m=>`<button class="card" onclick="pickMenu('${m.id}')"><div class="row"><div>${m.name}${m.desc?`<div class="mute">${m.desc}</div>`:''}</div><span class="mute">›</span></div></button>`).join('');
  }
  if(k==='detail'){
-  const m=S.menu;h+=`<h2>${m.name}</h2>`+carHtml(m.name);
+  const m=S.menu;h+=`<h2>${m.name}</h2>`+carHtml(m.name)+((SET.cdesc||{})[m.name]?`<p class="cdesc">${nl(SET.cdesc[m.name])}</p>`:'');
   if(m.rows&&S.pick==null){h+=`<p class="sub">${m.pick}を選択してください</p>`+m.rows.map((r,i)=>`<button class="card" onclick="S.pick=${i};render()"><div class="row"><span>${r.name}${r.desc?`<div class="mute">${esc(r.desc)}</div>`:''}</span><span class="mute">${r.min}分</span></div></button>`).join('');}
   else if(m.rows){const r=m.rows[S.pick];h+=`<button class="back" onclick="S.pick=null;S.sel=null;S.optsDone=false;render()">‹ ${m.pick}を選び直す</button>`+`<p class="sub">${r.name}（${r.min}分）— 前回来店からの期間</p>`+m.period.map((p,i)=>{const c=r.cells[i];return c?cardSel(p,c.price,c.min,{...c,name:`${r.name} ${p}`}):''}).join('');}
   else h+=`<p class="sub">メニューを選択してください</p>`+m.groups.map(g=>`<div class="grp">${g.label}</div>`+g.items.map(it=>cardSel(it.name,it.price,it.min,it)).join('')).join('');
@@ -251,10 +260,10 @@ function toConfirm(){const g=i=>document.getElementById(i).value.trim();S.cust={
 async function confirmBook(){
  const b=document.querySelector('.bar .btn');if(b){b.disabled=true;b.textContent='送信中…'}
  try{S.done=await Api.createBooking()}catch(e){S.cerr=msgOf(e);await loadWeek();render();return}
- try{const c=S.cust;localStorage.setItem('limoo_cust',JSON.stringify({name:c.name,kana:c.kana,tel:c.tel,mail:c.mail}))}catch(e){}
+ try{const c=S.cust;localStorage.setItem('limoo_cust',JSON.stringify({name:c.name,kana:c.kana,tel:c.tel,mail:c.mail}));const l={items:S.cart.map(e=>e.sel.id),options:[...new Set(S.cart.flatMap(e=>[...e.opts]))]};localStorage.setItem('limoo_last',JSON.stringify(l));S.last=l}catch(e){}
  go(5)}
 const chgDl=()=>{const d=new Date(S.date+'T23:59:00');d.setDate(d.getDate()-2);return d};
 const chg=()=>new Date()<=chgDl();
-function reset(){const keep=S.cust;S={step:0,menu:null,pick:null,sel:null,opts:new Set(),none:false,date:null,time:null,busy:[],cust:{name:'',tel:'',mail:'',memo:''},done:null,err:{},sheet:false,d:null,optsDone:false,anim:false,wk:0,bm:{},cart:[]};S.cust={...keep,memo:''};render()}
+function reset(){const keep=S.cust,lst=S.last;S={step:0,menu:null,pick:null,sel:null,opts:new Set(),none:false,date:null,time:null,busy:[],cust:{name:'',tel:'',mail:'',memo:''},done:null,err:{},sheet:false,d:null,optsDone:false,anim:false,wk:0,bm:{},cart:[]};S.cust={...keep,memo:''};S.last=lst;render()}
 init();
 </script></body></html>
