@@ -65,6 +65,13 @@ table.wk{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed
 .car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;margin:6px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.car::-webkit-scrollbar{display:none}.car img{flex:0 0 100%;width:100%;aspect-ratio:4/3;object-fit:cover;scroll-snap-align:start;display:block}
 .dots{display:flex;justify-content:center;gap:6px;margin:0 0 12px}.dots i{width:6px;height:6px;border-radius:3px;background:var(--line)}.dots i.on{background:var(--sel)}
 .ntc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:16px;font-size:13px;line-height:1.8}.agr{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;cursor:pointer}.agr input{width:22px;height:22px;accent-color:#9FC3DA;flex:none}
+
+/* Tactile button feedback */
+button:not(:disabled){touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 110ms ease,filter 110ms ease,box-shadow 110ms ease}
+button:not(:disabled):active{transform:scale(.96);filter:brightness(.88)}
+button.btn:not(.o):not(.d):not(:disabled){box-shadow:0 3px 0 rgba(55,42,32,.30)}
+button.btn:not(.o):not(.d):not(:disabled):active{transform:translateY(3px) scale(.99);box-shadow:0 0 0 rgba(55,42,32,.30);filter:brightness(.90)}
+@media(prefers-reduced-motion:reduce){button:not(:disabled){transition:none}button:not(:disabled):active,button.btn:not(.o):not(.d):not(:disabled):active{transform:none}}
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
