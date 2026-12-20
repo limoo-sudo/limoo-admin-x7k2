@@ -137,7 +137,7 @@ async function loadAll(){
   SB.from('bookings').select('id,customer_id,menu,item,options,item_ids,option_ids,price,memo,start_at,end_at,status,customers(name,tel,memo,hidden)').order('start_at').limit(5000),
   SB.from('menu_items').select('id,kind,grp,name,price,minutes,sort,active,description').order('sort'),
   SB.from('time_blocks').select('id,start_at,end_at,title').order('start_at'),
-  SB.from('salon_settings').select('hours,closed_weekdays,opt_map,max_days,sameday,lead_minutes,tax_label,pay_methods,cat_photos,cat_desc,nudge_text,liff_id,notice_rules,notice_before,remind_title,after_on,after_text,after_iv,'+BCOLS).eq('id',1).single(),
+  SB.from('salon_settings').select('hours,closed_weekdays,opt_map,cancel_days,max_days,sameday,lead_minutes,tax_label,pay_methods,cat_photos,cat_desc,nudge_text,liff_id,notice_rules,notice_before,remind_title,after_on,after_text,after_iv,'+BCOLS).eq('id',1).single(),
   SB.from('closed_dates').select('date,note').order('date'),
   SB.from('customers').select('id,name,tel,email,memo,hidden,kana,line_user_id,tags,nudged_at').limit(10000),
   SB.from('kartes').select('booking_id,data,talk,next_topic,condition,photos').limit(10000),
@@ -148,7 +148,7 @@ async function loadAll(){
  D.bk=b.data.map(r=>{const t=new Date(new Date(r.start_at).getTime()+9*3600e3);return{id:r.id,cid:r.customer_id,date:t.toISOString().slice(0,10),start:t.getUTCHours()*60+t.getUTCMinutes(),min:(new Date(r.end_at)-new Date(r.start_at))/60000,name:r.customers.name,tel:r.customers.tel||'',item:r.item,menu:r.menu||'',options:r.options||[],itemIds:r.item_ids||[],optionIds:r.option_ids||[],price:r.price,memo:r.memo||'',status:r.status==='confirmed'?'ok':'x',hid:!!r.customers.hidden}});
  const J=x=>new Date(new Date(x).getTime()+9*3600e3);
  D.pb=t.data.map(r=>{const a=J(r.start_at),e=J(r.end_at);return{id:r.id,date:a.toISOString().slice(0,10),start:a.getUTCHours()*60+a.getUTCMinutes(),end:e.getUTCHours()*60+e.getUTCMinutes(),title:r.title}});
- brandApply(st.data);D.set={hours:st.data.hours,closedW:st.data.closed_weekdays||[],closedD:new Set(cd.data.map(r=>r.date)),closedList:cd.data,optMap:st.data.opt_map||{},maxDays:st.data.max_days??50,sameday:st.data.sameday!==false,lead:st.data.lead_minutes??120,tax:st.data.tax_label!==false,pays:st.data.pay_methods||['現金','クレジット','IC','PayPay','その他バーコード決済'],photos:st.data.cat_photos||{},cdesc:st.data.cat_desc||{},nt:st.data.nudge_text||'',liff:st.data.liff_id||'',nr:st.data.notice_rules||'',nb:st.data.notice_before||'',rt:st.data.remind_title||'',brand:{acc:st.data.color_acc,sel:st.data.color_sel},ao:st.data.after_on,at:st.data.after_text||'',aiv:st.data.after_iv||{ext:'1 month',perm:'6 weeks',brow:'2 months'}};
+ brandApply(st.data);D.set={hours:st.data.hours,closedW:st.data.closed_weekdays||[],closedD:new Set(cd.data.map(r=>r.date)),closedList:cd.data,optMap:st.data.opt_map||{},cancelDays:st.data.cancel_days??2,maxDays:st.data.max_days??50,sameday:st.data.sameday!==false,lead:st.data.lead_minutes??120,tax:st.data.tax_label!==false,pays:st.data.pay_methods||['現金','クレジット','IC','PayPay','その他バーコード決済'],photos:st.data.cat_photos||{},cdesc:st.data.cat_desc||{},nt:st.data.nudge_text||'',liff:st.data.liff_id||'',nr:st.data.notice_rules||'',nb:st.data.notice_before||'',rt:st.data.remind_title||'',brand:{acc:st.data.color_acc,sel:st.data.color_sel},ao:st.data.after_on,at:st.data.after_text||'',aiv:st.data.after_iv||{ext:'1 month',perm:'6 weeks',brow:'2 months'}};
  {const hs=Object.values(D.set.hours);CFG.open=Math.min(...hs.map(h=>toM(h.open)));CFG.close=Math.max(...hs.map(h=>toM(h.close)));H0=Math.min(480,Math.floor(CFG.open/60)*60);H1=Math.max(1260,Math.ceil(CFG.close/60)*60)}
  D.cust=cu.data;D.kt=Object.fromEntries(kt.data.map(r=>[r.booking_id,r]));D.pay=Object.fromEntries(py.data.map(r=>[r.booking_id,r]));D.fr=fr.data;D.ft=ftp.data;
  D.cu={};b.data.forEach(r=>{if(r.customers.memo)D.cu[ck({name:r.customers.name,tel:r.customers.tel||''})]=r.customers.memo});
@@ -585,13 +585,13 @@ function setViewAll(){const F=S.sf||(S.sf={hours:JSON.parse(JSON.stringify(D.set
  <div class="mute" style="margin-top:14px">LINEのイメージ（今日、マツエクの場合）</div><div class="ntc" style="margin-top:6px">${esc(afterMsg(TODAY,'フラットラッシュ 120本')).replace(/\n/g,'<br>')}<br><br><span class="mute">次回のご予約はこちら<br>https://liff.line.me/…/reserve.html</span></div>
  <div id="ae" class="err"></div><div class="sp"></div><button class="btn" onclick="saveAfter()">お礼メッセージを保存</button>`}
  h+=`<h3 style="font-weight:300;margin:34px 0 4px">支払い方法</h3><p class="mute">会計のときに選べる支払い方法です</p><div class="chips" style="margin-top:8px">${D.set.pays.map((m,i)=>`<span class="se">${esc(m)}<button onclick="payMDel(${i})" aria-label="削除">×</button></span>`).join('')}</div><div class="hr" style="border:0"><input id="pmN" placeholder="例）d払い" style="flex:1"><button class="chip" onclick="payMAdd()">追加</button></div>`;
- const R=S.rf||(S.rf={maxDays:D.set.maxDays,sd:D.set.sameday?String(D.set.lead):'no',tax:D.set.tax});
+ const R=S.rf||(S.rf={maxDays:D.set.maxDays,sd:D.set.sameday?String(D.set.lead):'no',tax:D.set.tax,cancelDays:D.set.cancelDays??2});
  const sel=(v,list,on)=>`<select onchange="${on}" style="width:auto;padding:8px">${list.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
  h+=`<h3 style="font-weight:300;margin:34px 0 4px">予約受付のルール</h3><p class="mute">お客様の予約画面と、日時の変更に反映されます</p>
  <div class="hr"><span style="flex:1">何日先まで予約を取るか</span>${sel(R.maxDays,[14,21,30,45,50,60,90,120].map(d=>[d,d+'日先まで']),'S.rf.maxDays=+this.value')}</div>
  <div class="hr"><span style="flex:1">当日予約</span>${sel(R.sd,[['no','受け付けない'],['30','30分前まで'],['60','1時間前まで'],['120','2時間前まで'],['180','3時間前まで']],'S.rf.sd=this.value')}</div>
  <div class="hr"><span style="flex:1">料金に「税込」と表示する</span><input type="checkbox" style="width:22px;height:22px" ${R.tax?'checked':''} onchange="S.rf.tax=this.checked"></div>
- <div id="re" class="err"></div><div class="sp"></div><button class="btn" onclick="saveRules()">予約受付のルールを保存</button>`;
+ <div class="hr"><span style="flex:1">お客様のキャンセル期限</span>${sel(R.cancelDays,[[-1,"許可しない"],[0,"当日（開始前）"],[1,"前日23:59"],[2,"2日前23:59"],[3,"3日前23:59"],[5,"5日前23:59"],[7,"7日前23:59"]],"S.rf.cancelDays=+this.value")}</div><div id="re" class="err"></div><div class="sp"></div><button class="btn" onclick="saveRules()">予約受付のルールを保存</button>`;
  const up=D.set.closedList.filter(r=>r.date>=TODAY);
  h+=`<h3 style="font-weight:300;margin:34px 0 4px">臨時休業日</h3><p class="mute">定休日以外のお休み（旅行・研修など）。この日は予約できなくなります</p>
  <div class="hr"><input id="cdD" type="date" style="flex:1"><input id="cdN" placeholder="メモ（任意）" style="flex:1"><button class="chip" onclick="addCD()">追加</button></div><div id="ce" class="err"></div>`+
@@ -618,7 +618,7 @@ async function saveSet(){const F=S.sf,bad=[0,1,2,3,4,5,6].filter(d=>!F.closedW.i
  const r=await SB.from('salon_settings').update({hours:F.hours,closed_weekdays:F.closedW,updated_at:new Date().toISOString()}).eq('id',1);
  if(r.error){$('se').textContent='保存できませんでした';return}S.sf=null;await refresh();alert('営業時間を保存しました')}
 async function saveRules(){const R=S.rf,sd=R.sd!=='no';
- const r=await SB.from('salon_settings').update({max_days:R.maxDays,sameday:sd,lead_minutes:sd?+R.sd:120,tax_label:R.tax}).eq('id',1);
+ const r=await SB.from('salon_settings').update({max_days:R.maxDays,sameday:sd,lead_minutes:sd?+R.sd:120,tax_label:R.tax,cancel_days:R.cancelDays??2}).eq('id',1);
  if(r.error){$('re').textContent='保存できませんでした';return}S.rf=null;await refresh();alert('予約受付のルールを保存しました')}
 async function addCD(){const d=$('cdD').value,n=$('cdN').value.trim();if(!d){$('ce').textContent='日付を選んでください';return}
  const k=D.bk.filter(x=>x.date===d&&x.status==='ok').length;if(k&&!confirm(`この日は予約が${k}件あります。休業日にしても予約は消えません。追加しますか？`))return;
