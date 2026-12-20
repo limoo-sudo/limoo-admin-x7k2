@@ -1,5 +1,5 @@
 // limoo 管理 Service Worker：画面は「ネット優先・失敗したら保存分」で、更新が反映されやすく、圏外でも開ける
-const CACHE = 'limoo-admin-v43';
+const CACHE = 'limoo-admin-v44';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './config.js', './forms.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -15,4 +15,5 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(r).then(res => { const cp = res.clone(); caches.open(CACHE).then(c => c.put(r, cp)); return res; }).catch(() => caches.match(r).then(m => m || caches.match('./index.html'))));
 });
 // TODO(プッシュ通知): self.addEventListener('push', ...) で「新しい予約が入りました」を表示
+
 

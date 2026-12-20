@@ -126,7 +126,7 @@ const dayB=()=>D.bk.filter(b=>b.date===S.date).sort((a,b)=>a.start-b.start);
 async function loadAll(){
  if(!STAFF){const r=await SB.from('staff').select('id').eq('active',true).order('name').limit(1);STAFF=r.data&&r.data[0]?r.data[0].id:null}
  const[b,m,t,st,cd,cu,kt,py,fr,ftp]=await Promise.all([
-  SB.from('bookings').select('id,customer_id,menu,item,price,memo,start_at,end_at,status,customers(name,tel,memo,hidden)').order('start_at').limit(5000),
+  SB.from('bookings').select('id,customer_id,menu,item,options,item_ids,option_ids,price,memo,start_at,end_at,status,customers(name,tel,memo,hidden)').order('start_at').limit(5000),
   SB.from('menu_items').select('id,kind,grp,name,price,minutes,sort,active,description').order('sort'),
   SB.from('time_blocks').select('id,start_at,end_at,title').order('start_at'),
   SB.from('salon_settings').select('hours,closed_weekdays,opt_map,max_days,sameday,lead_minutes,tax_label,pay_methods,cat_photos,cat_desc,nudge_text,liff_id,notice_rules,notice_before,remind_title,after_on,after_text,after_iv,'+BCOLS).eq('id',1).single(),
@@ -137,7 +137,7 @@ async function loadAll(){
   SB.from('form_responses').select('id,customer_id,template,created_at').order('created_at',{ascending:false}).limit(5000),
   SB.from('form_templates').select('id,title,def,sort,active').order('sort')]);
  if(b.error||m.error||t.error||st.error||cd.error||cu.error||kt.error||py.error||fr.error||ftp.error){alert('データを読み込めませんでした。通信状況を確認してください。');return false}
- D.bk=b.data.map(r=>{const t=new Date(new Date(r.start_at).getTime()+9*3600e3);return{id:r.id,cid:r.customer_id,date:t.toISOString().slice(0,10),start:t.getUTCHours()*60+t.getUTCMinutes(),min:(new Date(r.end_at)-new Date(r.start_at))/60000,name:r.customers.name,tel:r.customers.tel||'',item:r.item,menu:r.menu||'',price:r.price,memo:r.memo||'',status:r.status==='confirmed'?'ok':'x',hid:!!r.customers.hidden}});
+ D.bk=b.data.map(r=>{const t=new Date(new Date(r.start_at).getTime()+9*3600e3);return{id:r.id,cid:r.customer_id,date:t.toISOString().slice(0,10),start:t.getUTCHours()*60+t.getUTCMinutes(),min:(new Date(r.end_at)-new Date(r.start_at))/60000,name:r.customers.name,tel:r.customers.tel||'',item:r.item,menu:r.menu||'',options:r.options||[],itemIds:r.item_ids||[],optionIds:r.option_ids||[],price:r.price,memo:r.memo||'',status:r.status==='confirmed'?'ok':'x',hid:!!r.customers.hidden}});
  const J=x=>new Date(new Date(x).getTime()+9*3600e3);
  D.pb=t.data.map(r=>{const a=J(r.start_at),e=J(r.end_at);return{id:r.id,date:a.toISOString().slice(0,10),start:a.getUTCHours()*60+a.getUTCMinutes(),end:e.getUTCHours()*60+e.getUTCMinutes(),title:r.title}});
  brandApply(st.data);D.set={hours:st.data.hours,closedW:st.data.closed_weekdays||[],closedD:new Set(cd.data.map(r=>r.date)),closedList:cd.data,optMap:st.data.opt_map||{},maxDays:st.data.max_days??50,sameday:st.data.sameday!==false,lead:st.data.lead_minutes??120,tax:st.data.tax_label!==false,pays:st.data.pay_methods||['現金','クレジット','IC','PayPay','その他バーコード決済'],photos:st.data.cat_photos||{},cdesc:st.data.cat_desc||{},nt:st.data.nudge_text||'',liff:st.data.liff_id||'',nr:st.data.notice_rules||'',nb:st.data.notice_before||'',rt:st.data.remind_title||'',brand:{acc:st.data.color_acc,sel:st.data.color_sel},ao:st.data.after_on,at:st.data.after_text||'',aiv:st.data.after_iv||{ext:'1 month',perm:'6 weeks',brow:'2 months'}};
@@ -155,7 +155,8 @@ async function dbSaveBk(id,r,vi){
   if(q.data.length)cid=q.data[0].id;else{const c=await SB.from('customers').insert({name:r.name,tel:r.tel}).select('id').single();if(c.error)throw c.error;cid=c.data.id}}
  const row={customer_id:cid,item:r.item,price:r.price,memo:r.memo,start_at:start.toISOString(),end_at:end.toISOString()};
  if(grp)row.menu=grp;
- const res=id?await SB.from('bookings').update(row).eq('id',id):await SB.from('bookings').insert({...row,staff_id:STAFF,menu:grp||r.item,options:[]});
+ if(r.optionNames){row.options=r.optionNames;row.option_ids=r.optionIds;row.item_ids=r.itemIds}
+ const res=id?await SB.from('bookings').update(row).eq('id',id):await SB.from('bookings').insert({...row,staff_id:STAFF,menu:grp||r.item,options:row.options||[]});
  if(res.error)throw res.error}
 let BR={name:'limoo',sub:'eye / brow',logo:null};
 const BCOLS='shop_name,shop_sub,logo_path,color_acc,color_sel';
@@ -217,8 +218,8 @@ function tl(L){
  const bk=L.filter(b=>b.status==='ok').map(b=>`<button class="blk" style="top:${y(b.start)}px;height:${b.min/60*PH-2}px" onclick="op({t:'bk',id:'${b.id}'})"><b style="font-weight:400">${fmt(b.start)}-${fmt(b.start+b.min)}</b>　${esc(b.name)} 様<div>${esc(b.item)}</div></button>`).join('');
  const pb=D.pb.filter(x=>x.date===S.date).map(x=>`<button class="blk pb" style="top:${y(x.start)}px;height:${(x.end-x.start)/60*PH-2}px" onclick="op({t:'pb',id:'${x.id}'})"><b style="font-weight:400">${fmt(x.start)}-${fmt(x.end)}</b>　${esc(x.title)}</button>`).join('');
  let now='';if(S.date===TODAY){const d=new Date(),m=d.getHours()*60+d.getMinutes();if(m>=H0&&m<H1)now=`<div class="now" style="top:${y(m)}px"></div>`}
- return `<div class="tl" style="height:${y(H1)}px" onclick="tlTap(event)">${g}${off}${bk}${pb}${now}</div><p class="mute" style="text-align:center">空いている時間をタップすると予約を追加できます</p>`}
-function tlTap(e){if(e.target.closest('.blk'))return;const r=e.currentTarget.getBoundingClientRect();let m=H0+Math.floor((e.clientY-r.top)/PH*60/15)*15;op({t:'f',start:Math.max(H0,Math.min(H1-15,m))})}
+ return `<div class="tl" style="height:${y(H1)}px" onclick="tlTap(event)">${g}${off}${bk}${pb}${now}</div><p class="mute" style="text-align:center">空いている時間をタップして、予約・予定・休業日を追加</p>`}
+function tlTap(e){if(e.target.closest('.blk'))return;const r=e.currentTarget.getBoundingClientRect();let m=H0+Math.floor((e.clientY-r.top)/PH*60/15)*15;op({t:'slot',start:Math.max(H0,Math.min(H1-15,m))})}
 const ck=b=>b.name.replace(/\s/g,'')+'|'+(b.tel||'').replace(/\D/g,'');
 const toH=s=>String(s||'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 const ROWS='あかさたなはまやらわ';
@@ -349,13 +350,13 @@ async function drSave(){const d=S.dr;if(!d.dirty&&!d.path){alert('まだ何も�
 async function ktDelPh(path){if(!confirm('この写真を削除しますか？'))return;await SB.storage.from('karte').remove([path]);S.kf.photos=S.kf.photos.filter(p=>p.path!==path);await ktSave(true);render()}
 /* ===== 予約の追加：お客様を検索して選ぶ ===== */
 function fcHtml(s,b){if(!S.fc)S.fc=b.name?{sel:true,name:b.name,tel:b.tel||'',cid:b.cid||null}:{sel:false,q:''};const f=S.fc;
- if(f.sel)return `<div class="fcs"><div><div>${esc(f.name)} 様</div><div class="mute">${f.isNew?'新しいお客様として登録します':esc(f.tel||'')}</div></div><button class="chip" onclick="S.fc={sel:false,q:''};render()">変更</button></div>`;
+ if(f.sel)return `<div class="fcs"><div><div>${esc(f.name)} 様</div><div class="mute">${f.isNew?'新しいお客様として登録します':esc(f.tel||'')}</div></div><button class="chip" onclick="adminRemember();S.fc={sel:false,q:''};render()">変更</button></div>`;
  return `<input id="fq" type="search" placeholder="名前・フリガナで検索" value="${esc(f.q||'')}" oninput="S.fc.q=this.value;fcSug()" autocomplete="off"><div id="fsug"></div>`}
 function fcSug(){const el=$('fsug');if(!el||!S.fc)return;const raw=(S.fc.q||'').trim(),q=toH(raw.replace(/[\s-]/g,'')).toLowerCase();if(!q){el.innerHTML='';return}
  const L=custs().filter(c=>(c.name.replace(/\s/g,'')+c.sk+c.tel.replace(/\D/g,'')).toLowerCase().includes(q)).sort((a,b)=>a.sk.localeCompare(b.sk,'ja')).slice(0,6);
  el.innerHTML=`<div class="sug">${L.map(c=>`<button onclick="fcPick(decodeURIComponent('${encodeURIComponent(c.k)}'))"><span>${esc(c.name)} 様</span><span class="mute">${c.last?'最終 '+c.last.date.slice(5).replace('-','/'):''}</span></button>`).join('')}<button class="nw" onclick="fcNew()">＋「${esc(raw)}」さんを新しく登録</button></div>`}
-function fcPick(k){const c=custs().find(x=>x.k===k);if(!c)return;S.fc={sel:true,name:c.name,tel:c.tel,cid:c.ids[0]};render()}
-function fcNew(){const n=(S.fc.q||'').trim();if(!n)return;S.fc={sel:true,isNew:true,name:n,tel:'',cid:null};render()}
+function fcPick(k){adminRemember();const c=custs().find(x=>x.k===k);if(!c)return;S.fc={sel:true,name:c.name,tel:c.tel,cid:c.ids[0]};render()}
+function fcNew(){adminRemember();const n=(S.fc.q||'').trim();if(!n)return;S.fc={sel:true,isNew:true,name:n,tel:'',cid:null};render()}
 /* ===== 会計（レジ）と売上レポート ===== */
 const DCAT=['ポイント利用','紹介割引','ポイントカード割引','その他'];
 function payBox(b){if(b.status!=='ok')return'';const p=D.pay[b.id];
@@ -519,13 +520,18 @@ function bkView(){const v=S.view||'d',d=new Date(S.date+'T00:00:00');
  if(v==='m'){const f=S.date.slice(0,8)+'01',l=dstr(new Date(d.getFullYear(),d.getMonth()+1,0));return seg+navH(`${d.getFullYear()}年${d.getMonth()+1}月`)+sumH(okIn(f,l))+monGrid(f)}
  const L=dayB();return seg+navH(`${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）`)+sumH(L.filter(b=>b.status==='ok'))+tl(L)}
 function wkGrid(s0){const y=m=>(m-H0)/60*WPH,days=[...Array(7)].map((_,i)=>addD(s0,i));
- let h=`<div class="wkh"><span></span>${days.map(s=>{const dd=new Date(s+'T00:00:00');return `<button class="${s===TODAY?'td':''} ${dayH(s)?'':'cl'}" onclick="S.date='${s}';S.view='d';render()">${dd.getDate()}<br><small>${WD[dd.getDay()]}</small></button>`}).join('')}</div><div class="wkb" style="height:${y(H1)}px">`;
+ let h=`<div class="wkh"><span></span>${days.map(s=>{const dd=new Date(s+'T00:00:00');return `<button class="${s===TODAY?'td':''} ${dayH(s)?'':'cl'}" onclick="S.date='${s}';S.view='d';render()">${dd.getDate()}<br><small>${WD[dd.getDay()]}</small></button>`}).join('')}</div><div class="wkb" style="height:${y(H1)}px" onclick="wkTap(event,'${s0}')">`;
  for(let m=H0;m<H1;m+=60)h+=`<div class="hl" style="top:${y(m)}px"><span>${m/60}</span></div>`;
  h+=days.map((s,i)=>{const hh=dayH(s),L=`calc(30px + (100% - 30px) * ${i} / 7)`,W=`calc((100% - 30px) / 7)`,col=(t,ht,c,inner,on)=>`<div class="${c}" style="left:${L};width:${W};top:${t}px;height:${ht}px" ${on?`onclick="${on}"`:''}>${inner||''}</div>`;
   let c=hh?col(0,y(hh.o),'woff')+col(y(hh.c),y(H1)-y(hh.c),'woff'):col(0,y(H1),'woff');
   c+=D.pb.filter(x=>x.date===s).map(x=>col(y(x.start),(x.end-x.start)/60*WPH-1,'wev pb','',`op({t:'pb',id:'${x.id}'})`)).join('');
   c+=D.bk.filter(x=>x.date===s&&x.status==='ok').map(x=>col(y(x.start),x.min/60*WPH-1,'wev',esc(x.name.split(/\s/)[0]),`op({t:'bk',id:'${x.id}'})`)).join('');return c}).join('');
- return h+`</div><p class="mute" style="text-align:center">日付をタップすると、その日の予約表を開きます</p>`}
+ return h+`</div><p class="mute" style="text-align:center">空いている時間をタップして、予約・予定・休業日を追加</p>`}
+function wkTap(e,s0){
+ if(e.target.closest('.wev'))return;const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left;if(x<30)return;
+ const i=Math.max(0,Math.min(6,Math.floor((x-30)/(r.width-30)*7))),m=H0+Math.floor((e.clientY-r.top)/WPH*60/15)*15;
+ S.date=addD(s0,i);op({t:'slot',start:Math.max(H0,Math.min(H1-15,m))})
+}
 function monGrid(first){const f=new Date(first+'T00:00:00'),start=addD(first,-f.getDay()),mo=f.getMonth();
  let h=`<div class="mon">${[...WD].map(w=>`<div class="wd">${w}</div>`).join('')}`;
  for(let i=0;i<42;i++){const s=addD(start,i),dd=new Date(s+'T00:00:00');if(i%7===0&&i>0&&dd.getMonth()!==mo)break;
@@ -600,20 +606,24 @@ async function addCD(){const d=$('cdD').value,n=$('cdN').value.trim();if(!d){$('
  const k=D.bk.filter(x=>x.date===d&&x.status==='ok').length;if(k&&!confirm(`この日は予約が${k}件あります。休業日にしても予約は消えません。追加しますか？`))return;
  const r=await SB.from('closed_dates').insert({date:d,note:n||null});if(r.error){$('ce').textContent=r.error.code==='23505'?'すでに登録されています':'追加できませんでした';return}await refresh()}
 async function delCD(d){if(!confirm('この臨時休業日を削除しますか？'))return;const r=await SB.from('closed_dates').delete().eq('date',d);if(r.error){alert('削除できませんでした');return}await refresh()}
-function op(s){if(s.t==='f')S.fc=null;S.sheet=s;render()}
-function cl(){S.sheet=null;S.qr=null;S.kf=null;S.pf=null;S.fq=null;S.fvd=null;S.fe=null;render()}
+function op(s){if(s.t==='f'){S.fc=null;S.bkOpts=null;}S.sheet=s;render()}
+function cl(){S.sheet=null;S.bkOpts=null;S.qr=null;S.kf=null;S.pf=null;S.fq=null;S.fvd=null;S.fe=null;render()}
 function sheet(){
  const s=S.sheet,E=$('sheet');if(!s){E.innerHTML='';return}
  let h='';
  if(s.t==='bk'){const b=D.bk.find(x=>x.id===s.id);
-  h=`<h3>${esc(b.name)} 様</h3>${bkTags(b)}<div class="kv"><span>日時</span><span>${b.date.replace(/-/g,'/')} ${fmt(b.start)}〜${fmt(b.start+b.min)}</span></div><div class="kv"><span>メニュー</span><span>${esc(b.item)}</span></div><div class="kv"><span>施術時間</span><span>${b.min}分</span></div><div class="kv"><span>料金</span><span>${yen(b.price)}</span></div><div class="kv"><span>電話</span><span>${esc(b.tel||'-')}</span></div><div class="kv"><span>備考</span><span>${esc(b.memo||'-')}</span></div>${ktBox(b)}${payBox(b)}${formQuick(b)}<div class="sp"></div>`+
+  h=`<h3>${esc(b.name)} 様</h3>${bkTags(b)}<div class="kv"><span>日時</span><span>${b.date.replace(/-/g,'/')} ${fmt(b.start)}〜${fmt(b.start+b.min)}</span></div><div class="kv"><span>メニュー</span><span>${esc(b.item)}</span></div>${b.options&&b.options.length?`<div class="kv"><span>オプション</span><span>${b.options.map(esc).join('<br>')}</span></div>`:''}<div class="kv"><span>施術時間</span><span>${b.min}分</span></div><div class="kv"><span>料金</span><span>${yen(b.price)}</span></div><div class="kv"><span>電話</span><span>${esc(b.tel||'-')}</span></div><div class="kv"><span>備考</span><span>${esc(b.memo||'-')}</span></div>${ktBox(b)}${payBox(b)}${formQuick(b)}<div class="sp"></div>`+
   (b.status==='ok'?`<button class="btn" onclick="op({t:'f',id:'${b.id}'})">変更する</button><div class="sp"></div>${s.c?`<button class="btn d" onclick="cancelB('${b.id}')">本当にキャンセルする</button>`:`<button class="btn d" onclick="S.sheet.c=1;render()">予約をキャンセル</button>`}<div class="sp"></div>`:`<p class="mute">キャンセル済みです</p>`)+`<button class="btn o" onclick="cl()">閉じる</button>`;
  }
- if(s.t==='f'){const b=s.id?D.bk.find(x=>x.id===s.id):{date:S.date,start:s.start||600,min:60,name:(s.cust||{}).name||'',tel:(s.cust||{}).tel||'',item:'',price:0,memo:''};
+ if(s.t==='f'){let b=s.id?D.bk.find(x=>x.id===s.id):{date:S.date,start:s.start||600,min:60,name:(s.cust||{}).name||'',tel:(s.cust||{}).tel||'',item:'',price:0,memo:''};
+  if(S.bkOpts&&S.bkOpts.form)b={...b,...S.bkOpts.form};
   let tm='';for(let m=H0;m<H1;m+=15)tm+=`<option value="${m}" ${m===b.start?'selected':''}>${fmt(m)}</option>`;
-  let it='<option value="">選択してください</option>';D.cat.forEach((g,gi)=>{it+=`<optgroup label="${g.n}">`+g.items.map((x,i)=>`<option value="${gi}:${i}" ${x[0]===b.item?'selected':''}>${x[0]}</option>`).join('')+`</optgroup>`});
-  h=`<h3>${s.id?'予約を変更':'予約を追加'}</h3><label>お客様</label>${fcHtml(s,b)}<label>メニュー</label><select id="fi" onchange="pickIt()">${it}</select>
-  <div class="g2"><div><label>日付</label><input id="fd" type="date" value="${b.date}"></div><div><label>開始</label><select id="fs">${tm}</select></div><div><label>施術時間（分）</label><input id="fm" type="number" inputmode="numeric" step="5" value="${b.min}"></div><div><label>料金（円）</label><input id="fp" type="number" inputmode="numeric" value="${b.price}"></div></div><label>備考</label><input id="fo" value="${esc(b.memo||'')}"><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="saveF('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'bk',id:'${s.id}'})`:'cl()'}">戻る</button>`;
+  const initVi=b.itemIds&&b.itemIds.length===1?findAdminItem(b.itemIds[0]):findAdminItem(null,b.item);
+  if(!S.bkOpts)S.bkOpts={vi:initVi,ids:new Set(b.optionIds||[]),none:!!s.id&&!(b.options||[]).length,legacy:(b.options||[]).length>0&&!(b.optionIds||[]).length};
+  if(s.id&&S.bkOpts.vi&&[...S.bkOpts.ids].some(id=>!adminOptRows().some(o=>o[3]===id)))S.bkOpts.legacy=true;
+  let it='<option value="">選択してください</option>';D.cat.forEach((g,gi)=>{it+=`<optgroup label="${g.n}">`+g.items.map((x,i)=>`<option value="${gi}:${i}" ${`${gi}:${i}`===S.bkOpts.vi?'selected':''}>${x[0]}</option>`).join('')+`</optgroup>`});
+  h=`<h3>${s.id?'予約を変更':'予約を追加'}</h3><label>お客様</label>${fcHtml(s,b)}<label>メニュー</label><select id="fi" onchange="pickIt()">${it}</select><div id="aopts">${adminOptsHtml()}</div>
+  <div class="g2"><div><label>日付</label><input id="fd" type="date" value="${b.date}"></div><div><label>開始</label><select id="fs">${tm}</select></div><div><label>合計施術時間（分）</label><input id="fm" type="number" inputmode="numeric" step="5" value="${b.min}"></div><div><label>合計料金（円）</label><input id="fp" type="number" inputmode="numeric" value="${b.price}"></div></div><label>備考</label><input id="fo" value="${esc(b.memo||'')}"><div id="fe" class="err"></div><div class="sp"></div><button id="fbsave" class="btn" onclick="saveF('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'bk',id:'${s.id}'})`:'cl()'}">戻る</button>`;
  }
  if(s.t==='it'){const L=D[s.k][s.g],it=s.i>=0?L.items[s.i]:['','',''];
   h=`<h3>${s.i>=0?'項目を編集':'項目を追加'}（${L.n}）</h3><label>名称</label><input id="en" value="${esc(it[0])}"><div class="g2"><div><label>料金（円）</label><input id="ep" type="number" inputmode="numeric" value="${it[1]}"></div><div><label>追加・施術時間（分）</label><input id="em" type="number" inputmode="numeric" value="${it[2]}"></div></div><label>説明文（お客様の予約画面に表示されます）</label><textarea id="ed" rows="3" maxlength="200" placeholder="例）自然なボリュームで、目元をやさしく印象づけます">${esc(it[4]||'')}</textarea><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="saveI()">保存</button><div class="sp"></div>${s.i>=0?`<button class="btn d" onclick="delI()">この項目を削除</button><div class="sp"></div>`:''}<button class="btn o" onclick="cl()">閉じる</button>`;
@@ -653,9 +663,21 @@ function sheet(){
   h=`<h3>${esc(c.name)} 様をまとめる</h3><p class="mute">同じ方が2人に分かれてしまったとき（LINEで予約した方と、取り込んだお客様など）に使います。まとめる先のお客様を選んでください。予約・来店履歴・LINE連携・メモは、まとめた先に移ります。名前は、まとめた先のものが残ります。</p><input id="mq" type="search" placeholder="名前・フリガナ・電話番号で検索" oninput="mgList()"><div id="ml" style="margin-top:10px"></div><div class="sp"></div><button class="btn o" onclick="op({t:'cu',k:decodeURIComponent('${encodeURIComponent(c.k)}')})">戻る</button>`}
  if(s.t==='pb'){const b=D.pb.find(x=>x.id===s.id);if(!b){cl();return}
   h=`<h3>${esc(b.title)}</h3><div class="kv"><span>日付</span><span>${b.date.replace(/-/g,'/')}</span></div><div class="kv"><span>時間</span><span>${fmt(b.start)}〜${fmt(b.end)}</span></div><p class="mute">この時間は、お客様の予約画面でも予約できません。</p><div class="sp"></div><button class="btn" onclick="op({t:'pf',id:'${b.id}'})">変更する</button><div class="sp"></div><button class="btn d" onclick="delPb('${b.id}')">この予定を削除</button><div class="sp"></div><button class="btn o" onclick="cl()">閉じる</button>`}
- if(s.t==='pf'){const b=s.id?D.pb.find(x=>x.id===s.id):{date:S.date,start:s.start||720,end:(s.start||720)+60,title:''};
+ if(s.t==='slot'){const m=s.start??600;
+  h=`<h3>予約表に追加</h3><p class="mute">${S.date.replace(/-/g,'/')}　${fmt(m)}〜</p>
+  <button class="btn" onclick="op({t:'f',start:${m}})">予約を追加</button><div class="sp"></div>
+  <button class="btn o" onclick="op({t:'pf',start:${m}})">予定を追加</button><div class="sp"></div>
+  <button class="btn o" onclick="op({t:'pf',start:${m},kind:'closed'})">この日を休業日にする</button><div class="sp"></div>
+  <button class="btn o" onclick="cl()">閉じる</button>`}
+ if(s.t==='pf'){const b=s.id?D.pb.find(x=>x.id===s.id):{date:S.date,start:s.start??720,end:Math.min(H1,(s.start??720)+60),title:''};
+  if(!b){cl();return}const closed=!s.id&&s.kind==='closed';
   const op2=sel=>{let t='';for(let m=H0;m<=H1;m+=15)t+=`<option value="${m}" ${m===sel?'selected':''}>${fmt(m)}</option>`;return t};
-  h=`<h3>${s.id?'予定を変更':'予定を追加'}</h3><p class="mute">この時間は、お客様の予約画面でも予約できなくなります。</p><label>予定の内容</label><input id="pt" value="${esc(b.title)}" placeholder="例）休憩・私用・研修"><div class="g2"><div><label>日付</label><input id="pd" type="date" value="${b.date}"></div><div></div><div><label>開始</label><select id="ps">${op2(b.start)}</select></div><div><label>終了</label><select id="pe">${op2(b.end)}</select></div></div><div class="sp"></div><button class="chip" onclick="allDay()">終日（営業時間いっぱい）にする</button><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="savePb('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'pb',id:'${s.id}'})`:'cl()'}">戻る</button>`}
+  h=`<h3>${s.id?'予定を変更':'予定・休業日を追加'}</h3>${!s.id?`<label>追加する内容</label><select id="pk" onchange="pbKind()"><option value="time" ${closed?'':'selected'}>時間を指定した予定</option><option value="closed" ${closed?'selected':''}>休業日（その日全体）</option></select>`:''}
+  <p id="phelp" class="mute">${closed?'その日全体がお客様の予約画面で選べなくなります。既存の予約・予定は残ります。':'この時間は、お客様の予約画面でも予約できなくなります。'}</p>
+  <label id="ptlabel">${closed?'休業のメモ（任意）':'予定の内容'}</label><input id="pt" value="${esc(b.title)}" placeholder="${closed?'例）臨時休業・研修':'例）休憩・私用・研修'}">
+  <label>日付</label><input id="pd" type="date" value="${b.date}">
+  <div id="ptime" ${closed?'hidden':''}><div class="g2"><div><label>開始</label><select id="ps">${op2(b.start)}</select></div><div><label>終了</label><select id="pe">${op2(b.end)}</select></div></div><div class="sp"></div><button class="chip" onclick="allDay()">終日（営業時間いっぱい）にする</button></div>
+  <div id="fe" class="err" role="alert"></div><div class="sp"></div><button id="pbsave" class="btn" onclick="savePb('${s.id||''}')">${closed?'休業日にする':'保存'}</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'pb',id:'${b.id}'})`:'cl()'}">戻る</button>`}
  if(s.t==='cu'){const c=custs().find(x=>x.k===s.k);if(!c){cl();return}
   const hist=[...c.L].sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="kv"><span>${b.date.replace(/-/g,'/')}</span><span>${esc(b.item)}<br>${b.status==='ok'?yen(b.price):'キャンセル'}${D.kt[b.id]?'<br><span class="mute">'+esc(ktSum(D.kt[b.id]))+'</span>':''}</span></div>`).join('');
   h=`<h3>${esc(c.name)} 様</h3><div class="kv"><span>来店回数</span><span>${c.past.length}回</span></div><div class="kv"><span>累計金額</span><span>${yen(c.total)}</span></div><div class="kv"><span>次回予約</span><span>${c.next?c.next.date.replace(/-/g,'/')+' '+fmt(c.next.start):'なし'}</span></div>
@@ -667,33 +689,76 @@ function sheet(){
  E.innerHTML=`<div class="ov\" onclick="if(event.target===this)cl()"><div class="sh">${h}</div></div>`;
  {const sh1=E.querySelector&&E.querySelector('.sh');if(sh1&&sc0)sh1.scrollTop=sc0}
  if(s.t==='kt'&&S.kf&&S.kf.photos.some(p=>!S.urls[p.path]&&!S.ut[p.path]))ktUrls().then(render);
- if(s.t==='f'&&S.fc&&!S.fc.sel)fcSug();
+ if(s.t==='f'){adminOptReady();if(S.fc&&!S.fc.sel)fcSug();}
  if(S.fq&&s.t==='cu'&&s.k===S.fq.k&&window.QRCode){const q=$('fqr');if(q&&q.appendChild&&!q.firstChild){new QRCode(q,{text:S.fq.url,width:200,height:200});if(q.scrollIntoView)q.scrollIntoView({block:'center'})}}
  if(s.t==='mg')mgList();
  if(S.qr&&s.t==='cu'&&s.k===S.qr.k&&window.QRCode&&$('qr'))new QRCode($('qr'),{text:S.qr.url,width:200,height:200});
 }
-function pickIt(){const v=$('fi').value;if(!v)return;const[g,i]=v.split(':'),x=D.cat[g].items[i];$('fm').value=x[2];$('fp').value=x[1]}
+const ADMIN_OPT_FOR={'まつ毛パーマ':'まつ毛パーマ系オプション','フラットラッシュ':'マツエク系オプション','Wフラット':'マツエク系オプション','アイブロウ':'アイブロウ系オプション'};
+function adminRemember(){if(S.bkOpts&&$('fd'))S.bkOpts.form={date:$('fd').value,start:+$('fs').value,min:+$('fm').value,price:+$('fp').value,memo:$('fo').value}}
+function findAdminItem(id,name){for(let g=0;g<D.cat.length;g++){const i=D.cat[g].items.findIndex(x=>id?x[3]===id:x[0]===name);if(i>=0)return g+':'+i}return ''}
+function adminOptRows(){const f=S.bkOpts;if(!f||!f.vi)return [];const [g,i]=f.vi.split(':').map(Number),main=D.cat[g].items[i],map=D.set.optMap||{},group=(Object.keys(map).length?map:ADMIN_OPT_FOR)[D.cat[g].n];
+ const skip={'下まつ毛パーマ':['下まつ毛パーマのみ','上下まつ毛パーマ'],'美眉スタイリング':['美眉スタイリング']};
+ return D.opts.filter(o=>o.n===group).flatMap(o=>o.items).filter(o=>!(skip[o[0]]||[]).some(n=>main[0].includes(n)))}
+function adminOptsHtml(){const f=S.bkOpts;if(!f||!f.vi)return '<p class="mute">メニューを選ぶと追加オプションを選べます。変更前のオプションはそのまま保存されます。</p>';
+ return `<label>追加オプション（複数選択可）</label><p class="mute" style="margin:0 0 8px">オプション、または「オプションなし」を選んでください。料金・時間に加算します。</p>`+
+ (f.legacy?'<p class="mute">以前のオプションは金額に含まれています。変更する場合は、合計料金・時間も確認してください。</p>':'')+
+ adminOptRows().map(o=>`<label class="fck"><input type="checkbox" ${f.ids.has(o[3])?'checked':''} onchange="adminOptToggle('${o[3]}')"><span>${esc(o[0])}<br><span class="mute">＋${yen(o[1])} ／ ＋${o[2]}分</span></span></label>`).join('')+
+ `<label class="fck"><input type="checkbox" ${f.none?'checked':''} onchange="adminOptToggle(null)">オプションなし</label>`}
+function adminOptTotal(){const f=S.bkOpts;return adminOptRows().filter(o=>f.ids.has(o[3])).reduce((a,o)=>({price:a.price+o[1],min:a.min+o[2]}),{price:0,min:0})}
+function adminOptReady(){const f=S.bkOpts,b=$('fbsave');if(b)b.disabled=!!(f&&f.vi&&!f.none&&!f.ids.size&&!f.legacy)}
+function adminOptToggle(id){const f=S.bkOpts,before=adminOptTotal();
+ if(!id){f.ids.clear();f.none=!f.none}else{f.none=false;if(f.ids.has(id))f.ids.delete(id);else{
+  const rows=adminOptRows(),o=rows.find(x=>x[3]===id);if(!o)return;
+  // 当店オフと他店オフは同時に付けない。
+  if(/^(当店|他店).*オフ/.test(o[0]))rows.filter(x=>/^(当店|他店).*オフ/.test(x[0])).forEach(x=>f.ids.delete(x[3]));f.ids.add(id)}}
+ f.legacy=false;const after=adminOptTotal();$('fm').value=+$('fm').value+after.min-before.min;$('fp').value=+$('fp').value+after.price-before.price;
+ $('aopts').innerHTML=adminOptsHtml();adminOptReady()}
+function pickIt(){const v=$('fi').value;S.bkOpts={vi:v,ids:new Set(),none:false,legacy:false};if(v){const[g,i]=v.split(':'),x=D.cat[g].items[i];$('fm').value=x[2];$('fp').value=x[1]}
+ $('aopts').innerHTML=adminOptsHtml();adminOptReady()}
 async function saveOrder(k){const r=await SB.rpc('reorder_menu',{p_ids:D[k].flatMap(g=>g.all)});if(r.error){alert('並び順を保存できませんでした');await refresh()}}
 async function mvI(k,gi,i,d){const g=D[k][gi],A=g.all.indexOf(g.items[i][3]),B=g.all.indexOf(g.items[i+d][3]);[g.all[A],g.all[B]]=[g.all[B],g.all[A]];[g.items[i],g.items[i+d]]=[g.items[i+d],g.items[i]];render();await saveOrder(k)}
 async function mvG(k,gi,d){const L=D[k];[L[gi],L[gi+d]]=[L[gi+d],L[gi]];render();await saveOrder(k)}
 function allDay(){const hh=dayH($('pd').value)||{o:CFG.open,c:CFG.close};$('ps').value=hh.o;$('pe').value=hh.c}
-async function savePb(id){const v=k=>$(k).value.trim(),title=v('pt'),date=v('pd'),st=+v('ps'),en=+v('pe'),er=m=>{$('fe').textContent=m};
- if(!title)return er('予定の内容を入力してください');if(!date)return er('日付を入力してください');if(!(en>st))return er('終了は開始より後にしてください');
- if(D.bk.some(b=>b.date===date&&b.status==='ok'&&st<b.start+b.min&&en>b.start))return er('この時間には予約が入っています。先に予約を変更またはキャンセルしてください');
- const row={title,start_at:new Date(`${date}T${fmt(st)}:00+09:00`).toISOString(),end_at:new Date(`${date}T${fmt(en)}:00+09:00`).toISOString()};
- const r=id?await SB.from('time_blocks').update(row).eq('id',id):await SB.from('time_blocks').insert({...row,staff_id:STAFF});
- if(r.error)return er('保存できませんでした');await refresh();S.date=date;cl()}
+function pbKind(){const closed=$('pk').value==='closed';$('ptime').hidden=closed;
+ $('phelp').textContent=closed?'その日全体がお客様の予約画面で選べなくなります。既存の予約・予定は残ります。':'この時間は、お客様の予約画面でも予約できなくなります。';
+ $('ptlabel').textContent=closed?'休業のメモ（任意）':'予定の内容';$('pt').placeholder=closed?'例）臨時休業・研修':'例）休憩・私用・研修';
+ $('pbsave').textContent=closed?'休業日にする':'保存';$('fe').textContent=''}
+async function savePb(id){
+ if(S.pbSaving)return;const v=k=>$(k).value.trim(),title=v('pt'),date=v('pd'),st=+v('ps'),en=+v('pe'),er=m=>{$('fe').textContent=m},closed=!id&&$('pk')&&v('pk')==='closed';
+ if(!date)return er('日付を入力してください');
+ if(closed){
+  if(D.set.closedD.has(date)||D.set.closedW.includes(new Date(date+'T00:00:00').getDay()))return er('この日はすでに休業日です');
+  const k=D.bk.filter(b=>b.date===date&&b.status==='ok').length;
+  if(k&&!confirm(`この日は予約が${k}件あります。休業日にしても予約は消えません。この日を休業日にしますか？`))return;
+ }else{
+  if(!title)return er('予定の内容を入力してください');if(!(en>st))return er('終了は開始より後にしてください');
+  if(D.bk.some(b=>b.date===date&&b.status==='ok'&&st<b.start+b.min&&en>b.start))return er('この時間には予約が入っています。先に予約を変更またはキャンセルしてください');
+ }
+ S.pbSaving=true;const button=$('pbsave');button.disabled=true;button.textContent='保存中…';
+ try{
+  let r;
+  if(closed)r=await SB.from('closed_dates').insert({date,note:title||null});
+  else{const row={title,start_at:new Date(`${date}T${fmt(st)}:00+09:00`).toISOString(),end_at:new Date(`${date}T${fmt(en)}:00+09:00`).toISOString()};
+   r=id?await SB.from('time_blocks').update(row).eq('id',id):await SB.from('time_blocks').insert({...row,staff_id:STAFF});}
+  if(r.error)return er(closed&&r.error.code==='23505'?'この日はすでに休業日です':'保存できませんでした');
+  S.date=date;await refresh();cl();
+ }catch(e){er('保存できませんでした。通信状況を確認してください');}
+ finally{S.pbSaving=false;button.disabled=false;button.textContent=closed?'休業日にする':'保存'}
+}
 async function delPb(id){if(!confirm('この予定を削除しますか？'))return;const r=await SB.from('time_blocks').delete().eq('id',id);if(r.error){alert('削除できませんでした');return}await refresh();cl()}
 async function saveF(id){
  const v=k=>$(k).value.trim(),name=(S.fc&&S.fc.sel)?S.fc.name:'',vi=v('fi'),date=v('fd'),st=+v('fs'),min=+v('fm'),price=+v('fp'),er=m=>{$('fe').textContent=m};
  if(!name)return er('お客様を選ぶか、新しく登録してください');
  if(!vi&&!id)return er('メニューを選択してください');
+ if(vi&&(!S.bkOpts||(!S.bkOpts.none&&!S.bkOpts.ids.size&&!S.bkOpts.legacy)))return er('オプション、または「オプションなし」を選択してください');
  if(!date||!(min>0))return er('日付と施術時間を確認してください');
  {const hh=dayH(date);if((!hh||st<hh.o||st+min>hh.c)&&!confirm(hh?'営業時間外ですが、予約を入れますか？':'休業日ですが、予約を入れますか？'))return}
  if(D.bk.some(b=>b.id!==id&&b.date===date&&b.status==='ok'&&st<b.start+b.min&&st+min>b.start))return er('その時間は他の予約と重なっています');
  if(D.pb.some(x=>x.date===date&&st<x.end&&st+min>x.start))return er('その時間は予定（休憩など）が入っています');
  const item=vi?(x=>D.cat[x[0]].items[x[1]][0])(vi.split(':')):D.bk.find(b=>b.id===id).item;
- const rec={date,start:st,min,name,tel:S.fc.tel||'',cid:S.fc.cid||null,item,price,memo:v('fo')};
+ const chosen=vi?adminOptRows().filter(o=>S.bkOpts.ids.has(o[3])):null;
+ const rec={date,start:st,min,name,tel:S.fc.tel||'',cid:S.fc.cid||null,item,price,memo:v('fo'),...(chosen&&!S.bkOpts.legacy?{optionNames:chosen.map(o=>o[0]),optionIds:chosen.map(o=>o[3]),itemIds:[D.cat[vi.split(':')[0]].items[vi.split(':')[1]][3]]}:{})};
  try{await dbSaveBk(id,rec,vi)}catch(e){return er(e.code==='23P01'?'その時間は他の予約と重なっています':'保存できませんでした：'+(e.message||e))}
  await refresh();S.date=date;cl();
 }
@@ -725,4 +790,5 @@ async function startPage(){
 startPage();
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js')}catch(e){}});
 </script></body></html>
+
 
