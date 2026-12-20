@@ -34,6 +34,13 @@ table.wk{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed
 .err{color:#b3402f;font-size:12px;margin-top:8px}
 .card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:14px;padding:16px 18px;margin:0 0 10px;font:inherit;cursor:pointer}
 .ctr{text-align:center;padding:16vh 10px 0}
+
+/* Tactile button feedback */
+button:not(:disabled){touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 110ms ease,filter 110ms ease,box-shadow 110ms ease}
+button:not(:disabled):active{transform:scale(.96);filter:brightness(.88)}
+button.btn:not(.o):not(.d):not(:disabled){box-shadow:0 3px 0 rgba(55,42,32,.30)}
+button.btn:not(.o):not(.d):not(:disabled):active{transform:translateY(3px) scale(.99);box-shadow:0 0 0 rgba(55,42,32,.30);filter:brightness(.90)}
+@media(prefers-reduced-motion:reduce){button:not(:disabled){transition:none}button:not(:disabled):active,button.btn:not(.o):not(.d):not(:disabled):active{transform:none}}
 </style>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
