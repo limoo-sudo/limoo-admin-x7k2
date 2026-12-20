@@ -74,7 +74,8 @@ async function loadSettings(){const[a,b]=await Promise.all([SB.from('salon_setti
  if(a.error||b.error)return;brandApply(a.data);const hs=Object.values(a.data.hours);SET={hours:a.data.hours,closedW:a.data.closed_weekdays||[],closedD:new Set(b.data.map(x=>x.date)),maxDays:a.data.max_days??50,sameday:a.data.sameday!==false,lead:a.data.lead_minutes??30,tax:!!a.data.tax_label,o:Math.min(...hs.map(h=>toMin(h.open))),c:Math.max(...hs.map(h=>toMin(h.close)))}}
 function setWeeks(){WEEKS=Math.max(1,Math.ceil(((SET.maxDays??50)+1)/7))}
 async function loadMine(){const{data,error}=await SB.rpc('my_bookings',{p_id_token:lineToken()});if(error)throw error;
- S.rows=data.map(r=>{const s=J(r.start_at),e=J(r.end_at);return{item:r.item,opts:r.options||[],date:s.date,start:s.min,min:e.min-s.min+(e.date>s.date?1440:0),price:r.price,token:r.manage_token,can:r.can_change}})}
+ const cr=await SB.rpc('my_cancel_rules',{p_id_token:lineToken()});const rules=new Map((cr.data||[]).map(x=>[x.manage_token,x]));
+ S.rows=data.map(r=>{const s=J(r.start_at),e=J(r.end_at);return{item:r.item,opts:r.options||[],date:s.date,start:s.min,min:e.min-s.min+(e.date>s.date?1440:0),price:r.price,token:r.manage_token,can:r.can_change,cancel:rules.get(r.manage_token)}})}
 function msgOf(e){const m=String(e&&e.message||'');
  if(e&&e.code==='23P01'||/no_overlap|exclusion/.test(m))return'その時間はたった今埋まってしまいました。別の時間をお選びください。';
  if(/change_deadline_passed/.test(m))return'変更期限（前々日23:59）を過ぎたため、変更できません。お電話またはLINEでご連絡ください。';
@@ -99,12 +100,13 @@ async function confirmChange(){const btn=document.querySelector('.bar .btn');if(
  const{error}=await SB.rpc('reschedule_booking',{p_token:S.b.token,p_new_start:p});
  if(error){S.err=msgOf(error);await loadWeek();render();return}
  S.b={...S.b,date:S.date,start:S.time};try{await loadMine()}catch(e){}go('done')}
+async function cancelMine(btn){if(!confirm('このご予約をキャンセルしますか？'))return;btn.disabled=true;btn.textContent='処理中…';try{const q=await SB.rpc('customer_cancel_booking',{p_id_token:lineToken(),p_token:S.b.token});if(q.error){alert('キャンセルできませんでした。期限を過ぎた場合は公式LINEへご連絡ください。');return}alert('キャンセルが完了しました');await loadMine();go(S.rows.length?'list':'none')}catch(e){alert('通信状況をご確認ください')}finally{btn.disabled=false;btn.textContent='予約をキャンセルする'}}
 function render(){
  const A=document.getElementById('app'),b=S.b;let h=`<header>${logoHtml()}</header>`,bar='';const end=t=>fmt(t+b.min);
  if(S.v==='nol')h+=`<p class="sub ctr">LINEのアプリから開いてください。</p>`;
  if(S.v==='err')h+=`<p class="sub ctr">${S.err}</p>`;
  if(S.v==='none')h+=`<h2>ご予約の確認・変更</h2><div class="note">LINE連携されている、これからのご予約はありません。<br><br>LINEからご予約いただくと、ここで確認・変更できるようになります。お電話などでご予約の方は、ご来店時にスタッフにお声がけいただくと、LINE連携ができます。</div><div class="note" style="margin-top:16px"><strong>【予約サイトリニューアルのお知らせ】</strong><br><br>恐れ入りますが、予約サイトのリニューアルに伴い、12月20日までにご予約いただいたお客様につきましては、ご予約の確認・変更について公式LINEにてお問い合わせください。<br><br>ご不便をおかけいたしますが、ご理解のほどよろしくお願いいたします。</div>`+(LIFF_OK?`<div class="sp" style="height:16px"></div><button class="btn" onclick="location.href='https://liff.line.me/${LIFF_ID}/reserve.html'">予約する</button>`:'');
- if(S.v==='list'){h+=`<h2>ご予約の確認・変更</h2><p class="sub">変更したいご予約をお選びください</p>`+S.rows.map((r,i)=>`<button class="card" onclick="open1(${i})"><div class="row"><div>${jd(r.date)} ${fmt(r.start)}〜${fmt(r.start+r.min)}<div class="mute">${esc(r.item)}</div></div><span class="mute">›</span></div></button>`).join('')+`<div class="note">キャンセルをご希望の場合は、お電話またはLINEのトークでご連絡ください。</div>`}
+ if(S.v==='list'){h+=`<h2>ご予約の確認・変更</h2><p class="sub">確認・変更・キャンセルしたいご予約をお選びください</p>`+S.rows.map((r,i)=>`<button class="card" onclick="open1(${i})"><div class="row"><div>${jd(r.date)} ${fmt(r.start)}〜${fmt(r.start+r.min)}<div class="mute">${esc(r.item)}</div></div><span class="mute">›</span></div></button>`).join('')+`<div class="note">キャンセル期限を過ぎた場合は、公式LINEへご連絡ください。</div>`}
  if(S.v==='home'){const dl=new Date(b.date+'T23:59:00');dl.setDate(dl.getDate()-2);
   h+=`<button class="back" onclick="go('list')">← 戻る</button><h2>ご予約内容</h2>
   <div class="kv"><span>日時</span><span>${jd(b.date)} ${fmt(b.start)}〜${end(b.start)}</span></div>
@@ -112,8 +114,8 @@ function render(){
   <div class="kv"><span>オプション</span><span>${b.opts.length?b.opts.map(esc).join('<br>'):'なし'}</span></div>
   <div class="kv"><span>施術時間</span><span>${b.min}分</span></div><div class="kv"><span>料金</span><span>${yen(b.price)}</span></div>
   <div class="kv"><span>変更期限</span><span>${b.can?`${dl.getMonth()+1}/${dl.getDate()} 23:59まで`:'期限を過ぎています'}</span></div>
-  <div class="note">${b.can?'日時のご変更は、ご予約日の前々日（23:59）までお客様ご自身で行えます。':'ご変更の期限（前々日23:59）を過ぎています。お手数ですが、お電話またはLINEのトークでご連絡ください。'}<br>キャンセルをご希望の場合も、お電話またはLINEのトークでご連絡ください。</div>`;
-  if(b.can)bar=`<button class="btn" onclick="startChange()">日時を変更する</button>`}
+  <div class="note">${b.can?'日時のご変更は、ご予約日の前々日（23:59）までお客様ご自身で行えます。':'ご変更の期限（前々日23:59）を過ぎています。お手数ですが、お電話またはLINEのトークでご連絡ください。'}<br>${b.cancel?.can_cancel?'キャンセル期限：'+new Date(new Date(b.cancel.deadline).getTime()-60000).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'まで':'キャンセルをご希望の場合は公式LINEへご連絡ください。'}</div>`;
+  if(b.can)bar=`<button class="btn" onclick="startChange()">日時を変更する</button>`;if(b.cancel?.can_cancel)h+=`<div style="margin-top:20px"><button class="btn o" onclick="cancelMine(this)">予約をキャンセルする</button></div>`}
  if(S.v==='pick'){const days=weekDays(),now=new Date(),nm=now.getHours()*60+now.getMinutes(),f=d=>`${d.getMonth()+1}/${d.getDate()}`;
   h+=`<button class="back" onclick="go('home')">← 戻る</button><h2>新しい日時を選択</h2><p class="sub">現在のご予約と同じ内容（${b.min}分）で変更します。○の時間をお選びください。</p>
   <div class="row"><button class="back" ${S.wk<=0?'disabled style="opacity:.3"':''} onclick="setWeek(S.wk-1)">‹ 前の週へ</button><span class="mute">${f(days[0])}〜${f(days[6])}</span><button class="back" ${S.wk>=WEEKS-1?'disabled style="opacity:.3"':''} onclick="setWeek(S.wk+1)">次の週へ ›</button></div>
