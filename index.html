@@ -1,7 +1,14 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<script>/* LINE(LIFF)から開かれたときは、管理画面ではなく、お客様用のページ（予約・予約の確認・連携）へ移動 */
-(function(){try{var s=new URLSearchParams(location.search).get('liff.state');if(s){location.replace(location.pathname.replace(/[^/]*$/,'')+s.replace(/^\//,''));}}catch(e){}})();</script>
+<script>
+// LINEの認証情報は、LIFF SDKで初期化するまで変更しない。
+const LIMOO_LIFF_ENTRY = (() => {
+ const q = new URLSearchParams(location.search);
+ return [...q.keys()].some(k => k.startsWith('liff.')) ||
+   (q.has('code') && q.has('state')) ||
+   /(?:^#|[&#])access_token=/.test(location.hash);
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>limoo 管理</title>
 <meta name="robots" content="noindex,nofollow">
@@ -696,6 +703,26 @@ async function saveI(){const s=S.sheet,n=$('en').value.trim(),p=+$('ep').value,m
  const g=D[s.k][s.g],r=s.i>=0?await SB.from('menu_items').update({name:n,price:p,minutes:m,description:$('ed').value.trim()||null}).eq('id',g.items[s.i][3]):await SB.from('menu_items').insert({kind:s.k==='cat'?'menu':'option',grp:g.n,name:n,price:p,minutes:m,sort:Math.floor(Date.now()/1000),description:$('ed').value.trim()||null});
  if(r.error)return $('fe').textContent='保存できませんでした';await refresh();cl()}
 async function delI(){const s=S.sheet,r=await SB.from('menu_items').update({active:false}).eq('id',D[s.k][s.g].items[s.i][3]);if(r.error){alert('削除できませんでした');return}await refresh();cl()}
-boot();
+async function startPage(){
+ if(!LIMOO_LIFF_ENTRY){return boot()}
+ const app=document.getElementById('app');
+ app.innerHTML='<p class="mute" style="text-align:center;padding:30vh 0 0">LINEと接続しています…</p>';
+ try{
+  if(typeof LIFF_ID==='undefined'||!LIFF_ID)throw new Error('missing_liff_config');
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://static.line-scdn.net/liff/edge/2/sdk.js';
+   script.onload=resolve;script.onerror=reject;document.head.appendChild(script);
+  });
+  await liff.init({liffId:LIFF_ID});
+  // liff.state の転送はSDKが担当。ここで独自に読み替えない。
+  if(new URLSearchParams(location.search).has('liff.state'))return;
+  location.replace(new URL('reserve.html',location.href).href.split('#')[0].split('?')[0]);
+ }catch(e){
+  app.innerHTML='<p class="mute" style="text-align:center;padding:24vh 0 0">LINEとの接続を完了できませんでした。<br>画面を閉じ、予約リンクから開き直してください。</p>';
+ }
+}
+startPage();
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js')}catch(e){}});
 </script></body></html>
+

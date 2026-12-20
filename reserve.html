@@ -110,7 +110,15 @@ function tooSoon(s,m){const n=new Date(),today=dstr(n),nm=n.getHours()*60+n.getM
 const TX=()=>SET.tax?'（税込）':'';
 function dayHours(d){const s=dstr(d);if(SET.closedW.includes(d.getDay())||SET.closedD.has(s))return null;if(!SET.hours)return{o:SET.o,c:SET.c};const h=SET.hours[d.getDay()];return h?{o:toMin(h.open),c:toMin(h.close)}:null}
 const LIFF_OK=typeof LIFF_ID!=='undefined'&&LIFF_ID&&!String(LIFF_ID).startsWith('YOUR')&&!!window.liff;
-async function lineInit(force){if(!LIFF_OK)return null;try{await liff.init({liffId:LIFF_ID});if(!liff.isLoggedIn()){if(force||liff.isInClient()){liff.login({redirectUri:location.href});return 'redirect'}return null}return liff.getIDToken()}catch(e){return null}}
+async function lineInit(force){
+ if(!LIFF_OK)return null;
+ await liff.init({liffId:LIFF_ID});
+ if(liff.isLoggedIn())return liff.getIDToken();
+ // LINE内の認証はSDKが担当。未完了のまま再ログインを繰り返さない。
+ if(liff.isInClient())throw new Error('line_login_incomplete');
+ if(force){liff.login({redirectUri:new URL('reserve.html',location.href).href});return 'redirect'}
+ return null;
+}
 const lineToken=()=>{try{return LIFF_OK&&liff.isLoggedIn()?liff.getIDToken():null}catch(e){return null}};
 const nl=s=>esc(s).replace(/\n/g,'<br>');
 const pUrl=p=>/^(data:|blob:|https?:)/.test(p)?p:SB.storage.from('menu').getPublicUrl(p).data.publicUrl;
@@ -135,7 +143,12 @@ function msgOf(e){const m=(e&&(e.message||''))+'',c=e&&e.code;
  return'予約を確定できませんでした。通信状況をご確認のうえ、もう一度お試しください。'}
 async function init(){const A=document.getElementById('app');
  if(!SB){A.innerHTML='<p class="sub" style="text-align:center;padding:30vh 20px 0">予約システムの準備中です。</p>';return}
- const lr=await lineInit(false);if(lr==='redirect')return;
+ A.innerHTML='<p class="sub" style="text-align:center;padding:30vh 20px 0">予約画面を読み込んでいます…</p>';
+ let lr;
+ try{lr=await lineInit(false)}catch(e){
+  A.innerHTML='<p class="sub" style="text-align:center;padding:24vh 20px 0">LINEとの接続を完了できませんでした。<br>画面を閉じ、予約リンクから開き直してください。</p>';return;
+ }
+ if(lr==='redirect')return;
  if(lr){try{const{data}=await SB.rpc('my_last_menu',{p_id_token:lr});if(data&&data.items&&data.items.length)S.last=data}catch(e){}}
  if(!S.last){try{const l=JSON.parse(localStorage.getItem('limoo_last')||'null');if(l&&l.items&&l.items.length)S.last=l}catch(e){}}
  if(lr){try{const{data}=await SB.rpc('my_profile',{p_id_token:lr});if(data)S.cust={name:data.name||'',kana:data.kana||'',tel:data.tel||'',mail:data.email||'',memo:''}}catch(e){}}
@@ -267,3 +280,4 @@ const chg=()=>new Date()<=chgDl();
 function reset(){const keep=S.cust,lst=S.last;S={step:0,menu:null,pick:null,sel:null,opts:new Set(),none:false,date:null,time:null,busy:[],cust:{name:'',tel:'',mail:'',memo:''},done:null,err:{},sheet:false,d:null,optsDone:false,anim:false,wk:0,bm:{},cart:[]};S.cust={...keep,memo:''};S.last=lst;render()}
 init();
 </script></body></html>
+
