@@ -105,6 +105,7 @@ button:not(:disabled):active{transform:scale(.96);filter:brightness(.88)}
 button.btn:not(.o):not(.d):not(:disabled){box-shadow:0 3px 0 rgba(55,42,32,.30)}
 button.btn:not(.o):not(.d):not(:disabled):active{transform:translateY(3px) scale(.99);box-shadow:0 0 0 rgba(55,42,32,.30);filter:brightness(.90)}
 @media(prefers-reduced-motion:reduce){button:not(:disabled){transition:none}button:not(:disabled):active,button.btn:not(.o):not(.d):not(:disabled):active{transform:none}}
+.bnbutton{white-space:nowrap}.bncount{background:#B87580;color:white;border-radius:20px;padding:2px 7px}.bnpanel{position:fixed;top:12vh;left:5%;right:5%;z-index:90;background:var(--bg,#fff);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 35px #0003;max-height:65vh;overflow:auto}.bnitem{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;padding:12px;border:0;border-bottom:1px solid var(--line);background:white;color:var(--fg);font:inherit}.bnnew{border-left:4px solid #B87580}.bnitem small{color:var(--mute)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
@@ -199,8 +200,17 @@ function render(){
  if(!AUTH.user||!AUTH.admin){E.innerHTML='';A.innerHTML=loginHtml();return}
  if(S.locked){E.innerHTML='';A.innerHTML=lockHtml();return}
  renderApp()}
+
+let BN=[],BNopen=false,BNbusy=false,BNerr=false;
+async function bnLoad(){if(!AUTH.user||!AUTH.admin||BNbusy)return;BNbusy=true;try{const q=await SB.from('admin_booking_notifications').select('*').order('created_at',{ascending:false}).limit(100);BNerr=!!q.error;if(!q.error)BN=q.data||[];bnPaint()}catch(e){BNerr=true;bnPaint()}finally{BNbusy=false}}
+function bnDate(t){return new Date(t).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+function bnPaint(){const el=$('bnbox');if(!el)return;const n=BN.filter(x=>!x.read_at).length;el.innerHTML='<button class="chip bnbutton" onclick="bnToggle()" aria-label="予約通知">🔔 通知'+(n?' <span class="bncount">'+n+'</span>':'')+'</button>'+(BNopen?'<div class="bnpanel"><div class="row"><b>予約通知</b><button class="chip" onclick="bnToggle()">閉じる</button></div>'+(BNerr?'<p>通知を読み込めませんでした</p>':BN.length?BN.map((x,i)=>{const b=D.bk.find(y=>y.id===x.booking_id);return '<button class="bnitem '+(!x.read_at?'bnnew':'')+'" onclick="bnRead('+i+')"><small>'+({new:'新規予約',change:'予約変更',cancel:'キャンセル'}[x.kind])+'　'+bnDate(x.created_at)+'</small><b>'+esc(b?b.name+' 様':'予約')+'</b><span>'+(x.old_start_at?bnDate(x.old_start_at)+' → ':'')+bnDate(x.start_at)+'</span><span>'+esc(b?b.item:'')+'</span></button>'}).join(''):'<p class="mute">通知はありません</p>')+'</div>':'')}
+function bnToggle(){BNopen=!BNopen;bnPaint();if(BNopen)bnLoad()}
+async function bnRead(i){const x=BN[i];if(!x)return;if(!x.read_at){const q=await SB.from('admin_booking_notifications').update({read_at:new Date().toISOString()}).eq('id',x.id);if(q.error){alert('確認済みにできませんでした');return}x.read_at=new Date().toISOString()}BNopen=false;await loadAll();const b=D.bk.find(y=>y.id===x.booking_id);S.tab='bk';S.view='d';S.date=b?b.date:new Date(new Date(x.start_at).getTime()+9*3600e3).toISOString().slice(0,10);if(b)op({t:'bk',id:b.id});else render()}
+setInterval(()=>{if(!document.hidden&&AUTH.user&&AUTH.admin&&!S.locked){bnLoad()}},15000);
+
 function renderApp(){
- const A=$('app');let h=`<div class="top"><span class="lgw">${logoHtml()}</span><button class="chip" onclick="logout()">ログアウト</button></div>`;
+ const A=$('app');let h=`<div class="top"><span class="lgw">${logoHtml()}</span><div style="display:flex;align-items:center;gap:6px"><span id="bnbox"></span><button class="chip" onclick="logout()">ログアウト</button></div></div>`;
  if(S.tab==='bk'){h+=bkView();
  }else if(S.tab==='rp'){h+=rpView()
  }else if(S.tab==='st'){h+=setView()
@@ -215,7 +225,7 @@ function renderApp(){
   h+=sec('cat',D.cat)+`<h3 style="font-weight:300;margin:34px 0 0">オプション</h3>`+sec('opts',D.opts);
  }
  A.innerHTML=h+`<div class="bar"><div>${S.tab==='bk'?`<div style="display:flex;gap:10px"><button class="btn" onclick="op({t:'f'})">＋ 予約</button><button class="btn o" onclick="op({t:'pf'})">＋ 予定</button></div>`:''}<div class="tabs"><button class="${S.tab==='bk'?'on':''}" onclick="S.tab='bk';render()">予約</button><button class="${S.tab==='cu'?'on':''}" onclick="S.tab='cu';render()">お客様</button><button class="${S.tab==='rp'?'on':''}" onclick="S.tab='rp';render()">売上</button><button class="${S.tab==='mn'?'on':''}" onclick="S.tab='mn';render()">メニュー</button><button class="${S.tab==='st'?'on':''}" onclick="S.tab='st';S.stv=null;render()">設定</button></div></div></div>`;
- sheet();if(S.tab==='cu')cuList();
+ sheet();if(S.tab==='cu')cuList();bnPaint();bnLoad();
 }
 let H0=480,H1=1260;const PH=88,WPH=40;
 function tl(L){
