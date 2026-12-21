@@ -133,7 +133,7 @@ const dayB=()=>D.bk.filter(b=>b.date===S.date).sort((a,b)=>a.start-b.start);
 /* ===== DB（Supabase）読み込み：画面は従来どおり D（予約・メニュー・オプション）を描画する ===== */
 async function loadAll(){
  if(!STAFF){const r=await SB.from('staff').select('id').eq('active',true).order('name').limit(1);STAFF=r.data&&r.data[0]?r.data[0].id:null}
- const[b,m,t,st,cd,cu,kt,py,fr,ftp]=await Promise.all([
+ const[b,m,t,st,cd,cu,kt,py,fr,ftp,vh]=await Promise.all([
   SB.from('bookings').select('id,customer_id,menu,item,options,item_ids,option_ids,price,memo,start_at,end_at,status,customers(name,tel,memo,hidden)').order('start_at').limit(5000),
   SB.from('menu_items').select('id,kind,grp,name,price,minutes,sort,active,description').order('sort'),
   SB.from('time_blocks').select('id,start_at,end_at,title').order('start_at'),
@@ -143,8 +143,15 @@ async function loadAll(){
   SB.from('kartes').select('booking_id,data,talk,next_topic,condition,photos').limit(10000),
   SB.from('payments').select('booking_id,subtotal,discounts,goods,total,method,memo,paid_at').limit(20000),
   SB.from('form_responses').select('id,customer_id,template,created_at').order('created_at',{ascending:false}).limit(5000),
-  SB.from('form_templates').select('id,title,def,sort,active').order('sort')]);
+  SB.from('form_templates').select('id,title,def,sort,active').order('sort'),
+  (async()=>{const data=[];for(let i=0;;i+=500){
+   const page=await SB.from('visit_history').select('id,customer_id,visit_date,start_time,item,price').order('id').range(i,i+499);
+   if(page.error)return page;
+   data.push(...page.data);if(page.data.length<500)return {data};
+  }})()]);
  if(b.error||m.error||t.error||st.error||cd.error||cu.error||kt.error||py.error||fr.error||ftp.error){alert('データを読み込めませんでした。通信状況を確認してください。');return false}
+ D.visits=(vh.data||[]).map(v=>({id:v.id,cid:v.customer_id,date:v.visit_date,time:(v.start_time||'').slice(0,5),item:v.item,price:v.price,status:'ok',historical:true}));
+ D.visitError=!!vh.error;
  D.bk=b.data.map(r=>{const t=new Date(new Date(r.start_at).getTime()+9*3600e3);return{id:r.id,cid:r.customer_id,date:t.toISOString().slice(0,10),start:t.getUTCHours()*60+t.getUTCMinutes(),min:(new Date(r.end_at)-new Date(r.start_at))/60000,name:r.customers.name,tel:r.customers.tel||'',item:r.item,menu:r.menu||'',options:r.options||[],itemIds:r.item_ids||[],optionIds:r.option_ids||[],price:r.price,memo:r.memo||'',status:r.status==='confirmed'?'ok':'x',hid:!!r.customers.hidden}});
  const J=x=>new Date(new Date(x).getTime()+9*3600e3);
  D.pb=t.data.map(r=>{const a=J(r.start_at),e=J(r.end_at);return{id:r.id,date:a.toISOString().slice(0,10),start:a.getUTCHours()*60+a.getUTCMinutes(),end:e.getUTCHours()*60+e.getUTCMinutes(),title:r.title}});
@@ -243,8 +250,8 @@ const ROWS='あかさたなはまやらわ';
 function rowOf(s){const c=toH(s).replace(/\s/g,'')[0];if(!c||c<'ぁ'||c>'ゖ')return null;let r='あ';for(const x of ROWS)if(c>=x)r=x;return r}
 function custs(){const m={},byId={};
  D.cust.forEach(c=>{const k=ck({name:c.name,tel:c.tel||''}),g=m[k]||(m[k]={k,name:c.name,tel:c.tel||'',kana:'',memo:'',email:'',ids:[],L:[],hidden:false,linked:false,tags:[],nudged:null});g.ids.push(c.id);byId[c.id]=g;if(c.kana&&!g.kana)g.kana=c.kana;if(c.memo&&!g.memo)g.memo=c.memo;if(c.email&&!g.email)g.email=c.email;if(c.line_user_id)g.linked=true;if(c.hidden)g.hidden=true;(c.tags||[]).forEach(t=>{if(!g.tags.includes(t))g.tags.push(t)});if(c.nudged_at&&(!g.nudged||c.nudged_at>g.nudged))g.nudged=c.nudged_at});
- D.bk.forEach(b=>{const g=byId[b.cid];if(g)g.L.push(b)});
- return Object.values(m).map(c=>{const ok=c.L.filter(b=>b.status==='ok'),past=ok.filter(b=>b.date<TODAY).sort((a,b)=>b.date.localeCompare(a.date)),next=ok.filter(b=>b.date>=TODAY).sort((a,b)=>(a.date+fmt(a.start)).localeCompare(b.date+fmt(b.start)))[0];
+ D.bk.concat(D.visits||[]).forEach(b=>{const g=byId[b.cid];if(g)g.L.push(b)});
+ return Object.values(m).map(c=>{const ok=c.L.filter(b=>b.status==='ok'),past=ok.filter(b=>b.historical||b.date<TODAY).sort((a,b)=>b.date.localeCompare(a.date)),next=ok.filter(b=>!b.historical&&b.date>=TODAY).sort((a,b)=>(a.date+fmt(a.start)).localeCompare(b.date+fmt(b.start)))[0];
   return {...c,past,next,total:past.reduce((a,b)=>a+b.price,0),last:past[0],row:rowOf(c.kana||c.name),sk:toH(c.kana||c.name).replace(/\s/g,'')}})}
 function cuList(){const q=toH((S.q||'').replace(/[\s-]/g,'')).toLowerCase();
  const A=custs().filter(c=>!q||(c.name.replace(/\s/g,'')+c.sk+c.tel.replace(/\D/g,'')).toLowerCase().includes(q)),hv=c=>c.hidden&&!c.next,nh=A.filter(hv).length,L=A.filter(c=>S.sh?hv(c):!hv(c));
@@ -697,7 +704,7 @@ function sheet(){
   <div id="ptime" ${closed?'hidden':''}><div class="g2"><div><label>開始</label><select id="ps">${op2(b.start)}</select></div><div><label>終了</label><select id="pe">${op2(b.end)}</select></div></div><div class="sp"></div><button class="chip" onclick="allDay()">終日（営業時間いっぱい）にする</button></div>
   <div id="fe" class="err" role="alert"></div><div class="sp"></div><button id="pbsave" class="btn" onclick="savePb('${s.id||''}')">${closed?'休業日にする':'保存'}</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'pb',id:'${b.id}'})`:'cl()'}">戻る</button>`}
  if(s.t==='cu'){const c=custs().find(x=>x.k===s.k);if(!c){cl();return}
-  const hist=[...c.L].sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="kv"><span>${b.date.replace(/-/g,'/')}</span><span>${esc(b.item)}<br>${b.status==='ok'?yen(b.price):'キャンセル'}${D.kt[b.id]?'<br><span class="mute">'+esc(ktSum(D.kt[b.id]))+'</span>':''}</span></div>`).join('');
+  const hist=(D.visitError?'<p class="mute">過去の来店履歴を取得できませんでした。再読み込みしてください。</p>':'')+[...c.L].sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="kv"><span>${b.date.replace(/-/g,'/')}${b.historical?'<br><small>来店記録 '+esc(b.time)+'</small>':''}</span><span>${esc(b.item)}${(b.options||[]).map(o=>'<br><small>'+esc(o)+'</small>').join('')}<br>${b.status==='ok'?(b.price==null?'金額未登録':yen(b.price)):'キャンセル'}${D.kt[b.id]?'<br><span class="mute">'+esc(ktSum(D.kt[b.id]))+'</span>':''}</span></div>`).join('');
   h=`<h3>${esc(c.name)} 様</h3><div class="kv"><span>来店回数</span><span>${c.past.length}回</span></div><div class="kv"><span>累計金額</span><span>${yen(c.total)}</span></div><div class="kv"><span>次回予約</span><span>${c.next?c.next.date.replace(/-/g,'/')+' '+fmt(c.next.start):'なし'}</span></div>
   <div class="kv"><span>LINE</span><span>${c.linked?'連携済み':'未連携'}</span></div>${c.linked?`<button class="chip" style="margin:10px 0;color:#b42318" onclick="unlinkLine(decodeURIComponent('${encodeURIComponent(c.k)}'))">LINE連携を解除</button>`:(S.qr&&S.qr.k===c.k?`<div style="text-align:center;margin:12px 0"><div id="qr" style="display:inline-block;background:#fff;padding:10px;border-radius:12px"></div><p class="mute">お客様のスマホのカメラで読み取ってもらってください（10分間有効）</p></div>`:`<button class="chip" style="margin:10px 0" onclick="mkQR(decodeURIComponent('${encodeURIComponent(c.k)}'))">LINE連携用のQRを表示</button>`)}${tagBox(c)}<label>お名前</label><input id="cnm" value="${esc(c.name)}"><label>フリガナ</label><input id="ckn" value="${esc(c.kana||'')}" placeholder="やまだ はなこ"><label>電話番号</label><input id="ctl" type="tel" inputmode="tel" value="${esc(c.tel||'')}"><label>メールアドレス</label><input id="cem" type="email" value="${esc(c.email||'')}"><label>メモ</label><textarea id="cm" rows="4" placeholder="職業、趣味、好きなこと、気をつけることなど">${esc(c.memo||'')}</textarea>${formBox(c)}<div class="grp">予約・来店履歴</div>${hist}<div class="sp"></div>
   <div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="saveCu(decodeURIComponent('${encodeURIComponent(c.k)}'))">保存</button><div class="sp"></div>
