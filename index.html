@@ -170,7 +170,7 @@ async function dbSaveBk(id,r,vi){
   if(q.data.length)cid=q.data[0].id;else{const c=await SB.from('customers').insert({name:r.name,tel:r.tel}).select('id').single();if(c.error)throw c.error;cid=c.data.id}}
  const row={customer_id:cid,item:r.item,price:r.price,memo:r.memo,start_at:start.toISOString(),end_at:end.toISOString()};
  if(grp)row.menu=grp;
- if(r.optionNames){row.options=r.optionNames;row.option_ids=r.optionIds;row.item_ids=r.itemIds}
+ if(r.optionNames){row.options=r.optionNames;row.option_ids=r.optionIds}if(r.itemIds)row.item_ids=r.itemIds;
  const res=id?await SB.from('bookings').update(row).eq('id',id):await SB.from('bookings').insert({...row,staff_id:STAFF,menu:grp||r.item,options:row.options||[]});
  if(res.error)throw res.error}
 let BR={name:'limoo',sub:'eye / brow',logo:null};
@@ -644,10 +644,10 @@ function sheet(){
   if(S.bkOpts&&S.bkOpts.form)b={...b,...S.bkOpts.form};
   let tm='';for(let m=H0;m<H1;m+=15)tm+=`<option value="${m}" ${m===b.start?'selected':''}>${fmt(m)}</option>`;
   const initVi=b.itemIds&&b.itemIds.length===1?findAdminItem(b.itemIds[0]):findAdminItem(null,b.item);
-  if(!S.bkOpts)S.bkOpts={vi:initVi,ids:new Set(b.optionIds||[]),none:!!s.id&&!(b.options||[]).length,legacy:(b.options||[]).length>0&&!(b.optionIds||[]).length};
+  if(!S.bkOpts)S.bkOpts={vi:initVi,vis:(b.itemIds||[]).map(id=>findAdminItem(id)).filter(Boolean).length?(b.itemIds||[]).map(id=>findAdminItem(id)).filter(Boolean):(initVi?[initVi]:[]),ids:new Set(b.optionIds||[]),none:!!s.id&&!(b.options||[]).length,legacy:(b.options||[]).length>0&&!(b.optionIds||[]).length};
   if(s.id&&S.bkOpts.vi&&[...S.bkOpts.ids].some(id=>!adminOptRows().some(o=>o[3]===id)))S.bkOpts.legacy=true;
   let it='<option value="">選択してください</option>';D.cat.forEach((g,gi)=>{it+=`<optgroup label="${g.n}">`+g.items.map((x,i)=>`<option value="${gi}:${i}" ${`${gi}:${i}`===S.bkOpts.vi?'selected':''}>${x[0]}</option>`).join('')+`</optgroup>`});
-  h=`<h3>${s.id?'予約を変更':'予約を追加'}</h3><label>お客様</label>${fcHtml(s,b)}<label>メニュー</label><select id="fi" onchange="pickIt()">${it}</select><div id="aopts">${adminOptsHtml()}</div>
+  h=`<h3>${s.id?'予約を変更':'予約を追加'}</h3><label>お客様</label>${fcHtml(s,b)}<label>メニュー</label><div id="fi">${adminMenusHtml()}</div><div id="aopts">${adminOptsHtml()}</div>
   <div class="g2"><div><label>日付</label><input id="fd" type="date" value="${b.date}"></div><div><label>開始</label><select id="fs">${tm}</select></div><div><label>合計施術時間（分）</label><input id="fm" type="number" inputmode="numeric" step="5" value="${b.min}"></div><div><label>合計料金（円）</label><input id="fp" type="number" inputmode="numeric" value="${b.price}"></div></div><label>備考</label><input id="fo" value="${esc(b.memo||'')}"><div id="fe" class="err"></div><div class="sp"></div><button id="fbsave" class="btn" onclick="saveF('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'bk',id:'${s.id}'})`:'cl()'}">戻る</button>`;
  }
  if(s.t==='it'){const L=D[s.k][s.g],it=s.i>=0?L.items[s.i]:['','',''];
@@ -722,9 +722,9 @@ function sheet(){
 const ADMIN_OPT_FOR={'まつ毛パーマ':'まつ毛パーマ系オプション','フラットラッシュ':'マツエク系オプション','Wフラット':'マツエク系オプション','アイブロウ':'アイブロウ系オプション'};
 function adminRemember(){if(S.bkOpts&&$('fd'))S.bkOpts.form={date:$('fd').value,start:+$('fs').value,min:+$('fm').value,price:+$('fp').value,memo:$('fo').value}}
 function findAdminItem(id,name){for(let g=0;g<D.cat.length;g++){const i=D.cat[g].items.findIndex(x=>id?x[3]===id:x[0]===name);if(i>=0)return g+':'+i}return ''}
-function adminOptRows(){const f=S.bkOpts;if(!f||!f.vi)return [];const [g,i]=f.vi.split(':').map(Number),main=D.cat[g].items[i],map=D.set.optMap||{},group=(Object.keys(map).length?map:ADMIN_OPT_FOR)[D.cat[g].n];
+function adminOptRows(){const f=S.bkOpts;if(!f||!f.vi)return [];const rows=(f.vis||[f.vi]).flatMap(v=>{const [g,i]=v.split(':').map(Number),main=D.cat[g].items[i],map=D.set.optMap||{},group=(Object.keys(map).length?map:ADMIN_OPT_FOR)[D.cat[g].n];
  const skip={'下まつ毛パーマ':['下まつ毛パーマのみ','上下まつ毛パーマ'],'美眉スタイリング':['美眉スタイリング']};
- return D.opts.filter(o=>o.n===group).flatMap(o=>o.items).filter(o=>!(skip[o[0]]||[]).some(n=>main[0].includes(n)))}
+ return D.opts.filter(o=>o.n===group).flatMap(o=>o.items).filter(o=>!(skip[o[0]]||[]).some(n=>main[0].includes(n)))});return rows.filter((o,i)=>rows.findIndex(x=>x[3]===o[3])===i)}
 function adminOptsHtml(){const f=S.bkOpts;if(!f||!f.vi)return '<p class="mute">メニューを選ぶと追加オプションを選べます。変更前のオプションはそのまま保存されます。</p>';
  return `<label>追加オプション（複数選択可）</label><p class="mute" style="margin:0 0 8px">オプション、または「オプションなし」を選んでください。料金・時間に加算します。</p>`+
  (f.legacy?'<p class="mute">以前のオプションは金額に含まれています。変更する場合は、合計料金・時間も確認してください。</p>':'')+
@@ -739,8 +739,10 @@ function adminOptToggle(id){const f=S.bkOpts,before=adminOptTotal();
   if(/^(当店|他店).*オフ/.test(o[0]))rows.filter(x=>/^(当店|他店).*オフ/.test(x[0])).forEach(x=>f.ids.delete(x[3]));f.ids.add(id)}}
  f.legacy=false;const after=adminOptTotal();$('fm').value=+$('fm').value+after.min-before.min;$('fp').value=+$('fp').value+after.price-before.price;
  $('aopts').innerHTML=adminOptsHtml();adminOptReady()}
-function pickIt(){const v=$('fi').value;S.bkOpts={vi:v,ids:new Set(),none:false,legacy:false};if(v){const[g,i]=v.split(':'),x=D.cat[g].items[i];$('fm').value=x[2];$('fp').value=x[1]}
- $('aopts').innerHTML=adminOptsHtml();adminOptReady()}
+function adminMenusHtml(){const f=S.bkOpts,vs=f.vis||[];const opts=v=>'<option value="">選択してください</option>'+D.cat.map((g,gi)=>'<optgroup label="'+esc(g.n)+'">'+g.items.map((x,i)=>{const k=gi+':'+i;return '<option value="'+k+'" '+(k===v?'selected':vs.includes(k)?'disabled':'')+'>'+esc(x[0])+'</option>'}).join('')+'</optgroup>').join('');
+return (vs.length?vs:['']).map((v,i)=>'<div style="display:flex;gap:8px;margin-bottom:8px"><select onchange="pickIt('+i+',this.value)">'+opts(v)+'</select>'+(vs.length>1?'<button class="chip" onclick="pickIt('+i+',\'\')">×</button>':'')+'</div>').join('')+'<button class="chip" onclick="adminAddMenu()">＋ メニューを追加</button>'}
+function adminAddMenu(){const f=S.bkOpts;if(!f.vis.length||f.vis.includes(''))return;f.vis.push('');$('fi').innerHTML=adminMenusHtml()}
+function pickIt(i,v){const f=S.bkOpts;const vs=[...f.vis];vs[i]=v;f.vis=vs.filter(Boolean);f.vi=f.vis[0]||'';f.ids=new Set([...f.ids].filter(id=>adminOptRows().some(o=>o[3]===id)));f.legacy=false;f.none=false;const rows=f.vis.map(k=>{const [g,j]=k.split(':');return D.cat[g].items[j]});const o=adminOptTotal();$('fm').value=rows.reduce((n,x)=>n+Number(x[2]),o.min);$('fp').value=rows.reduce((n,x)=>n+Number(x[1]),o.price);$('fi').innerHTML=adminMenusHtml();$('aopts').innerHTML=adminOptsHtml();adminOptReady()}
 async function saveOrder(k){const r=await SB.rpc('reorder_menu',{p_ids:D[k].flatMap(g=>g.all)});if(r.error){alert('並び順を保存できませんでした');await refresh()}}
 async function mvI(k,gi,i,d){const g=D[k][gi],A=g.all.indexOf(g.items[i][3]),B=g.all.indexOf(g.items[i+d][3]);[g.all[A],g.all[B]]=[g.all[B],g.all[A]];[g.items[i],g.items[i+d]]=[g.items[i+d],g.items[i]];render();await saveOrder(k)}
 async function mvG(k,gi,d){const L=D[k];[L[gi],L[gi+d]]=[L[gi+d],L[gi]];render();await saveOrder(k)}
@@ -773,7 +775,7 @@ async function savePb(id){
 }
 async function delPb(id){if(!confirm('この予定を削除しますか？'))return;const r=await SB.from('time_blocks').delete().eq('id',id);if(r.error){alert('削除できませんでした');return}await refresh();cl()}
 async function saveF(id){
- const v=k=>$(k).value.trim(),name=(S.fc&&S.fc.sel)?S.fc.name:'',vi=v('fi'),date=v('fd'),st=+v('fs'),min=+v('fm'),price=+v('fp'),er=m=>{$('fe').textContent=m};
+ const v=k=>$(k).value.trim(),name=(S.fc&&S.fc.sel)?S.fc.name:'',vi=S.bkOpts.vi,date=v('fd'),st=+v('fs'),min=+v('fm'),price=+v('fp'),er=m=>{$('fe').textContent=m};
  if(!name)return er('お客様を選ぶか、新しく登録してください');
  if(!vi&&!id)return er('メニューを選択してください');
  if(vi&&(!S.bkOpts||(!S.bkOpts.none&&!S.bkOpts.ids.size&&!S.bkOpts.legacy)))return er('オプション、または「オプションなし」を選択してください');
@@ -781,9 +783,9 @@ async function saveF(id){
  {const hh=dayH(date);if((!hh||st<hh.o||st+min>hh.c)&&!confirm(hh?'営業時間外ですが、予約を入れますか？':'休業日ですが、予約を入れますか？'))return}
  if(D.bk.some(b=>b.id!==id&&b.date===date&&b.status==='ok'&&st<b.start+b.min&&st+min>b.start))return er('その時間は他の予約と重なっています');
  if(D.pb.some(x=>x.date===date&&st<x.end&&st+min>x.start))return er('その時間は予定（休憩など）が入っています');
- const item=vi?(x=>D.cat[x[0]].items[x[1]][0])(vi.split(':')):D.bk.find(b=>b.id===id).item;
+ const item=vi?S.bkOpts.vis.map(k=>{const [g,i]=k.split(':');return D.cat[g].items[i][0]}).join(' / '):D.bk.find(b=>b.id===id).item;
  const chosen=vi?adminOptRows().filter(o=>S.bkOpts.ids.has(o[3])):null;
- const rec={date,start:st,min,name,tel:S.fc.tel||'',cid:S.fc.cid||null,item,price,memo:v('fo'),...(chosen&&!S.bkOpts.legacy?{optionNames:chosen.map(o=>o[0]),optionIds:chosen.map(o=>o[3]),itemIds:[D.cat[vi.split(':')[0]].items[vi.split(':')[1]][3]]}:{})};
+ const rec={date,start:st,min,name,tel:S.fc.tel||'',cid:S.fc.cid||null,item,price,memo:v('fo'),...(vi?{itemIds:S.bkOpts.vis.map(k=>{const [g,i]=k.split(':');return D.cat[g].items[i][3]})}:{}),...(chosen&&!S.bkOpts.legacy?{optionNames:chosen.map(o=>o[0]),optionIds:chosen.map(o=>o[3]),itemIds:S.bkOpts.vis.map(k=>{const [g,i]=k.split(':');return D.cat[g].items[i][3]})}:{})};
  try{await dbSaveBk(id,rec,vi)}catch(e){return er(e.code==='23P01'?'その時間は他の予約と重なっています':'保存できませんでした：'+(e.message||e))}
  await refresh();S.date=date;cl();
 }
