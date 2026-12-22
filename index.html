@@ -209,9 +209,71 @@ function render(){
  renderApp()}
 
 let BN=[],BNopen=false,BNbusy=false,BNerr=false;
-async function bnLoad(){if(!AUTH.user||!AUTH.admin||BNbusy)return;BNbusy=true;try{const q=await SB.from('admin_booking_notifications').select('*').order('created_at',{ascending:false}).limit(100);BNerr=!!q.error;if(!q.error)BN=q.data||[];bnPaint()}catch(e){BNerr=true;bnPaint()}finally{BNbusy=false}}
+let matches=[],matchError=false,reviewBusy=false;
+async function bnLoad(){
+ if(!AUTH.user||!AUTH.admin||BNbusy)return;
+ BNbusy=true;
+ try{
+  const [notices,reviews]=await Promise.all([
+   SB.from('admin_booking_notifications').select('*').order('created_at',{ascending:false}).limit(100),
+   SB.from('admin_customer_matches').select('*').order('created_at',{ascending:false})
+  ]);
+  BNerr=!!notices.error;
+  matchError=!!reviews.error;
+  if(!BNerr)BN=notices.data||[];
+  if(!matchError)matches=reviews.data||[];
+ }catch(e){BNerr=true;matchError=true}
+ finally{BNbusy=false;bnPaint()}
+}
+function matchList(deferred){
+ const list=matches.filter(x=>x.deferred===deferred);
+ if(!list.length)return '';
+ return '<div class="grp">'+(deferred?'あとで確認':'同姓同名のお客様がいます')+'</div>'+list.map(x=>
+  `<button class="bnitem ${deferred?'':'bnnew'}" onclick="openMatch('${x.booking_id}','${x.other_id}')">
+    <b>${esc(x.current_name)} 様</b><span>${bnDate(x.start_at)} の予約</span>
+    <span>お客様情報をまとめますか？</span></button>`).join('');
+}
+function openMatch(booking,other){
+ const match=matches.find(x=>x.booking_id===booking&&x.other_id===other);
+ if(!match)return;
+ BNopen=false;
+ op({t:'customerMatch',match});
+}
+function matchSheet(x){
+ const phone=value=>String(value||'').normalize('NFKC').replace(/[^0-9]/g,'').replace(/^81(?=[1-9])/,'0');
+ const number=phone(x.current_tel);
+ const same=number.length>=10&&number===phone(x.other_tel);
+ const card=(key,label)=>`<div class="ks" style="overflow-wrap:anywhere">
+   <b>${label}</b><p>${esc(x[key+'_name'])} 様<br>${esc(x[key+'_tel']||'電話番号未登録')}</p>
+   LINE${x[key+'_linked']?'連携済み':'未連携'}<br>来店 ${x[key+'_count']}回<br>最終来店<br>${esc(x[key+'_last']||'記録なし')}</div>`;
+ return `<h3>お客様情報をまとめますか？</h3>
+   <p>${bnDate(x.start_at)} の予約</p>
+   ${same?'<b>電話番号が一致しています。同一人物の可能性が高いです。</b>':''}
+   <div class="g2">${card('current','今回の予約')}${card('other','登録済み')}</div>
+   <p class="mute">${x.current_linked?'今回の予約':'登録済み'}の顧客に、予約・カルテ・来店履歴・メモをまとめます。</p>
+   <button class="btn" onclick="reviewMatch('merge')">顧客をまとめる</button><div class="sp"></div>
+   <button class="btn o" onclick="reviewMatch('different')">別のお客様</button><div class="sp"></div>
+   <button class="btn o" onclick="reviewMatch('later')">あとで確認</button>`;
+}
+async function reviewMatch(action){
+ if(reviewBusy||S.sheet?.t!=='customerMatch')return;
+ const sheet=S.sheet,x=sheet.match;
+ if(action==='merge'&&!confirm(x.current_name+' 様の2件を統合します。元に戻せません。同じ方だと確認できましたか？'))return;
+ if(action==='different'&&!confirm('この2人の組み合わせでは今後通知しません。よろしいですか？'))return;
+ reviewBusy=true;
+ try{
+  const result=await SB.rpc('review_customer_match',{
+   p_booking:x.booking_id,p_current:x.current_id,p_other:x.other_id,
+   p_current_version:x.current_version,p_other_version:x.other_version,p_action:action
+  });
+  if(result.error){alert('処理できませんでした。通知を開き直して最新の情報を確認してください。');return}
+  matches=matches.filter(row=>row!==x&&!(row.booking_id===x.booking_id&&row.other_id===x.other_id));
+  if(action==='merge')await loadAll();
+  if(S.sheet===sheet)cl();
+ }finally{reviewBusy=false;bnLoad()}
+}
 function bnDate(t){return new Date(t).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}
-function bnPaint(){const el=$('bnbox');if(!el)return;const n=BN.filter(x=>!x.read_at).length;el.innerHTML='<button class="chip bnbutton" onclick="bnToggle()" aria-label="予約通知">🔔 通知'+(n?' <span class="bncount">'+n+'</span>':'')+'</button>'+(BNopen?'<div class="bnpanel"><div class="row"><b>予約通知</b><button class="chip" onclick="bnToggle()">閉じる</button></div>'+(BNerr?'<p>通知を読み込めませんでした</p>':BN.length?BN.map((x,i)=>{const b=D.bk.find(y=>y.id===x.booking_id);return '<button class="bnitem '+(!x.read_at?'bnnew':'')+'" onclick="bnRead('+i+')"><small>'+({new:'新規予約',change:'予約変更',cancel:'キャンセル'}[x.kind])+'　'+bnDate(x.created_at)+'</small><b>'+esc(b?b.name+' 様':'予約')+'</b><span>'+(x.old_start_at?bnDate(x.old_start_at)+' → ':'')+bnDate(x.start_at)+'</span><span>'+esc(b?b.item:'')+'</span></button>'}).join(''):'<p class="mute">通知はありません</p>')+'</div>':'')}
+function bnPaint(){const el=$('bnbox');if(!el)return;const n=BN.filter(x=>!x.read_at).length+matches.filter(x=>!x.deferred).length;el.innerHTML='<button class="chip bnbutton" onclick="bnToggle()" aria-label="予約通知">🔔 通知'+(n?' <span class="bncount">'+n+'</span>':'')+'</button>'+(BNopen?'<div class="bnpanel"><div class="row"><b>予約通知</b><button class="chip" onclick="bnToggle()">閉じる</button></div>'+(matchError?'<p>同姓同名の確認に失敗しました</p>':'')+matchList(false)+matchList(true)+(BNerr?'<p>通知を読み込めませんでした</p>':BN.length?BN.map((x,i)=>{const b=D.bk.find(y=>y.id===x.booking_id);return '<button class="bnitem '+(!x.read_at?'bnnew':'')+'" onclick="bnRead('+i+')"><small>'+({new:'新規予約',change:'予約変更',cancel:'キャンセル'}[x.kind])+'　'+bnDate(x.created_at)+'</small><b>'+esc(b?b.name+' 様':'予約')+'</b><span>'+(x.old_start_at?bnDate(x.old_start_at)+' → ':'')+bnDate(x.start_at)+'</span><span>'+esc(b?b.item:'')+'</span></button>'}).join(''):matches.length?'':'<p class="mute">通知はありません</p>')+'</div>':'')}
 function bnToggle(){BNopen=!BNopen;bnPaint();if(BNopen)bnLoad()}
 async function bnRead(i){const x=BN[i];if(!x)return;if(!x.read_at){const q=await SB.from('admin_booking_notifications').update({read_at:new Date().toISOString()}).eq('id',x.id);if(q.error){alert('確認済みにできませんでした');return}x.read_at=new Date().toISOString()}BNopen=false;await loadAll();const b=D.bk.find(y=>y.id===x.booking_id);S.tab='bk';S.view='d';S.date=b?b.date:new Date(new Date(x.start_at).getTime()+9*3600e3).toISOString().slice(0,10);if(b)op({t:'bk',id:b.id});else render()}
 setInterval(()=>{if(!document.hidden&&AUTH.user&&AUTH.admin&&!S.locked){bnLoad()}},15000);
@@ -664,6 +726,7 @@ function cl(){S.sheet=null;S.bkOpts=null;S.qr=null;S.kf=null;S.pf=null;S.fq=null
 function sheet(){
  const s=S.sheet,E=$('sheet');if(!s){E.innerHTML='';return}
  let h='';
+ if(s.t==='customerMatch')h=matchSheet(s.match);
  if(s.t==='bk'){const b=D.bk.find(x=>x.id===s.id);
   h=`<h3>${esc(b.name)} 様</h3>${bkTags(b)}<div class="kv"><span>日時</span><span>${b.date.replace(/-/g,'/')} ${fmt(b.start)}〜${fmt(b.start+b.min)}</span></div><div class="kv"><span>メニュー</span><span>${esc(b.item)}</span></div>${b.options&&b.options.length?`<div class="kv"><span>オプション</span><span>${b.options.map(esc).join('<br>')}</span></div>`:''}<div class="kv"><span>施術時間</span><span>${b.min}分</span></div><div class="kv"><span>料金</span><span>${yen(b.price)}</span></div><div class="kv"><span>電話</span><span>${esc(b.tel||'-')}</span></div><div class="kv"><span>備考</span><span>${esc(b.memo||'-')}</span></div>${ktBox(b)}${payBox(b)}${formQuick(b)}<div class="sp"></div>`+
   (b.status==='ok'?`<button class="btn" onclick="op({t:'f',id:'${b.id}'})">変更する</button><div class="sp"></div>${s.c?`<button class="btn d" onclick="cancelB('${b.id}')">本当にキャンセルする</button>`:`<button class="btn d" onclick="S.sheet.c=1;render()">予約をキャンセル</button>`}<div class="sp"></div>`:`<p class="mute">キャンセル済みです</p>`)+`<button class="btn o" onclick="cl()">閉じる</button>`;
