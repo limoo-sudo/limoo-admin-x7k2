@@ -229,7 +229,7 @@ function renderApp(){
   const sec=(k,list)=>list.map((g,gi)=>S.sort
    ?`<div class="grp" style="display:flex;justify-content:space-between;align-items:center"><span>${esc(g.n)}</span>${ar(`mvG('${k}',${gi},-1)`,`mvG('${k}',${gi},1)`,gi===0,gi===list.length-1)}</div>`+g.items.map((it,i)=>`<div class="it" style="align-items:center"><span style="flex:1;min-width:0">${esc(it[0])}<div class="mute">${yen(it[1])} ／ ${it[2]}分</div></span>${ar(`mvI('${k}',${gi},${i},-1)`,`mvI('${k}',${gi},${i},1)`,i===0,i===g.items.length-1)}</div>`).join('')
    :`<div class="grp" style="display:flex;justify-content:space-between;align-items:center"><span>${esc(g.n)}</span><button class="chip" onclick="op({t:'gr',k:'${k}',g:${gi}})">編集</button></div>`+g.items.map((it,i)=>`<button class="it" onclick="op({t:'it',k:'${k}',g:${gi},i:${i}})"><span style="flex:1;min-width:0">${esc(it[0])}${it[4]?`<div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it[4])}</div>`:''}</span><span class="mute" style="white-space:nowrap;text-align:right">${yen(it[1])}<br>${it[2]}分</span></button>`).join('')+`<button class="chip" onclick="op({t:'it',k:'${k}',g:${gi},i:-1})">＋ 項目を追加</button>`).join('');
-  h+=sec('cat',D.cat)+`<h3 style="font-weight:300;margin:34px 0 0">オプション</h3>`+sec('opts',D.opts);
+  h+=sec('cat',D.cat)+(S.sort?'':`<button class="chip" style="margin-top:14px" onclick="op({t:'it',k:'cat',i:-1})">＋ カテゴリーを追加</button>`)+`<h3 style="font-weight:300;margin:34px 0 0">オプション</h3>`+sec('opts',D.opts);
  }
  A.innerHTML=h+`<div class="bar"><div>${S.tab==='bk'?`<div style="display:flex;gap:10px"><button class="btn" onclick="op({t:'f'})">＋ 予約</button><button class="btn o" onclick="op({t:'pf'})">＋ 予定</button></div>`:''}<div class="tabs"><button class="${S.tab==='bk'?'on':''}" onclick="S.tab='bk';render()">予約</button><button class="${S.tab==='cu'?'on':''}" onclick="S.tab='cu';render()">お客様</button><button class="${S.tab==='rp'?'on':''}" onclick="S.tab='rp';render()">売上</button><button class="${S.tab==='mn'?'on':''}" onclick="S.tab='mn';render()">メニュー</button><button class="${S.tab==='st'?'on':''}" onclick="S.tab='st';S.stv=null;render()">設定</button></div></div></div>`;
  sheet();if(S.tab==='cu')cuList();bnPaint();bnLoad();
@@ -651,7 +651,7 @@ function sheet(){
   <div class="g2"><div><label>日付</label><input id="fd" type="date" value="${b.date}"></div><div><label>開始</label><select id="fs">${tm}</select></div><div><label>合計施術時間（分）</label><input id="fm" type="number" inputmode="numeric" step="5" value="${b.min}"></div><div><label>合計料金（円）</label><input id="fp" type="number" inputmode="numeric" value="${b.price}"></div></div><label>備考</label><input id="fo" value="${esc(b.memo||'')}"><div id="fe" class="err"></div><div class="sp"></div><button id="fbsave" class="btn" onclick="saveF('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'bk',id:'${s.id}'})`:'cl()'}">戻る</button>`;
  }
  if(s.t==='it'){const L=D[s.k][s.g],it=s.i>=0?L.items[s.i]:['','',''];
-  h=`<h3>${s.i>=0?'項目を編集':'項目を追加'}（${L.n}）</h3><label>名称</label><input id="en" value="${esc(it[0])}"><div class="g2"><div><label>料金（円）</label><input id="ep" type="number" inputmode="numeric" value="${it[1]}"></div><div><label>追加・施術時間（分）</label><input id="em" type="number" inputmode="numeric" value="${it[2]}"></div></div><label>説明文（お客様の予約画面に表示されます）</label><textarea id="ed" rows="3" maxlength="200" placeholder="例）自然なボリュームで、目元をやさしく印象づけます">${esc(it[4]||'')}</textarea><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="saveI()">保存</button><div class="sp"></div>${s.i>=0?`<button class="btn d" onclick="delI()">この項目を削除</button><div class="sp"></div>`:''}<button class="btn o" onclick="cl()">閉じる</button>`;
+  h=`<h3>${L?`${s.i>=0?'項目を編集':'項目を追加'}（${esc(L.n)}）`:'カテゴリーを追加'}</h3>${L?'':'<label>カテゴリー名</label><input id="new-category" placeholder="例）アイブロウ"><p class="mute">カテゴリーに入れる最初のメニューを登録します。</p>'}<label>${L?'名称':'メニュー名'}</label><input id="en" value="${esc(it[0])}"><div class="g2"><div><label>料金（円）</label><input id="ep" type="number" inputmode="numeric" value="${it[1]}"></div><div><label>追加・施術時間（分）</label><input id="em" type="number" inputmode="numeric" value="${it[2]}"></div></div><label>説明文（お客様の予約画面に表示されます）</label><textarea id="ed" rows="3" maxlength="200" placeholder="例）自然なボリュームで、目元をやさしく印象づけます">${esc(it[4]||'')}</textarea><div id="fe" class="err"></div><div class="sp"></div><button class="btn" id="save-menu-item" onclick="saveI()">保存</button><div class="sp"></div>${s.i>=0?`<button class="btn d" onclick="delI()">この項目を削除</button><div class="sp"></div>`:''}<button class="btn o" onclick="cl()">閉じる</button>`;
  }
 
  if(s.t==='gr'){const g=D[s.k][s.g],isM=s.k==='cat',cur=(D.set.optMap||{})[g.n]||'';
@@ -790,10 +790,27 @@ async function saveF(id){
  await refresh();S.date=date;cl();
 }
 async function cancelB(id){const r=await SB.from('bookings').update({status:'canceled'}).eq('id',id);if(r.error){alert('キャンセルできませんでした');return}await refresh();cl()}
-async function saveI(){const s=S.sheet,n=$('en').value.trim(),p=+$('ep').value,m=+$('em').value;
- if(!n||isNaN(p)||isNaN(m)||$('ep').value===''||$('em').value==='')return $('fe').textContent='名称・料金・時間を入力してください';
- const g=D[s.k][s.g],r=s.i>=0?await SB.from('menu_items').update({name:n,price:p,minutes:m,description:$('ed').value.trim()||null}).eq('id',g.items[s.i][3]):await SB.from('menu_items').insert({kind:s.k==='cat'?'menu':'option',grp:g.n,name:n,price:p,minutes:m,sort:Math.floor(Date.now()/1000),description:$('ed').value.trim()||null});
- if(r.error)return $('fe').textContent='保存できませんでした';await refresh();cl()}
+async function saveI(){
+ const s=S.sheet,button=$('save-menu-item'),err=$('fe');
+ if(button.disabled)return;
+ const group=D[s.k][s.g],category=group?group.n:$('new-category').value.trim();
+ if(!category){err.textContent='カテゴリー名を入力してください';return}
+ if(!group&&D.cat.some(g=>g.n===category)){err.textContent='同じ名前のカテゴリーがあります';return}
+ const name=$('en').value.trim(),price=$('ep').valueAsNumber,minutes=$('em').valueAsNumber;
+ if(!name||!Number.isFinite(price)||!Number.isFinite(minutes)){err.textContent='名称・料金・時間を入力してください';return}
+ const item={name,price,minutes,description:$('ed').value.trim()||null};
+ button.disabled=true;
+ err.textContent='';
+ try{
+  const menu=SB.from('menu_items');
+  const result=s.i>=0
+   ?await menu.update(item).eq('id',group.items[s.i][3])
+   :await menu.insert({...item,kind:s.k==='cat'?'menu':'option',grp:category,sort:Math.floor(Date.now()/1000)});
+  if(result.error){err.textContent='保存できませんでした';return}
+  await refresh();
+  if(S.sheet===s)cl();
+ }finally{button.disabled=false}
+}
 async function delI(){const s=S.sheet,r=await SB.from('menu_items').update({active:false}).eq('id',D[s.k][s.g].items[s.i][3]);if(r.error){alert('削除できませんでした');return}await refresh();cl()}
 async function startPage(){
  if(!LIMOO_LIFF_ENTRY){return boot()}
