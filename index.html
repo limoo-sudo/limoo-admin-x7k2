@@ -137,7 +137,7 @@ async function loadAll(){
   SB.from('bookings').select('id,customer_id,menu,item,options,item_ids,option_ids,price,memo,start_at,end_at,status,customers(name,tel,memo,hidden)').order('start_at').limit(5000),
   SB.from('menu_items').select('id,kind,grp,name,price,minutes,sort,active,description').order('sort'),
   SB.from('time_blocks').select('id,start_at,end_at,title').order('start_at'),
-  SB.from('salon_settings').select('hours,closed_weekdays,opt_map,cancel_days,max_days,sameday,lead_minutes,tax_label,pay_methods,cat_photos,cat_desc,nudge_text,liff_id,notice_rules,notice_before,remind_title,after_on,after_text,after_iv,'+BCOLS).eq('id',1).single(),
+  SB.from('salon_settings').select('hours,closed_weekdays,opt_map,cancel_days,max_days,sameday,lead_minutes,tax_label,pay_methods,cat_photos,cat_desc,menu_categories,nudge_text,liff_id,notice_rules,notice_before,remind_title,after_on,after_text,after_iv,'+BCOLS).eq('id',1).single(),
   SB.from('closed_dates').select('date,note').order('date'),
   SB.from('customers').select('id,name,tel,email,memo,hidden,kana,line_user_id,tags,nudged_at').limit(10000),
   SB.from('kartes').select('booking_id,data,talk,next_topic,condition,photos').limit(10000),
@@ -159,8 +159,8 @@ async function loadAll(){
  {const hs=Object.values(D.set.hours);CFG.open=Math.min(...hs.map(h=>toM(h.open)));CFG.close=Math.max(...hs.map(h=>toM(h.close)));H0=Math.min(480,Math.floor(CFG.open/60)*60);H1=Math.max(1260,Math.ceil(CFG.close/60)*60)}
  D.cust=cu.data;D.kt=Object.fromEntries(kt.data.map(r=>[r.booking_id,r]));D.pay=Object.fromEntries(py.data.map(r=>[r.booking_id,r]));D.fr=fr.data;D.ft=ftp.data;
  D.cu={};b.data.forEach(r=>{if(r.customers.memo)D.cu[ck({name:r.customers.name,tel:r.customers.tel||''})]=r.customers.memo});
- const mk=kind=>{const gs=[],ix={};m.data.filter(x=>x.kind===kind).forEach(x=>{let g=ix[x.grp];if(!g){g=ix[x.grp]={n:x.grp,items:[],all:[]};gs.push(g)}g.all.push(x.id);if(x.active)g.items.push([x.name,x.price,x.minutes,x.id,x.description||''])});return gs};
- D.cat=mk('menu');D.opts=mk('option');return true}
+ const mk=kind=>{const gs=[],ix=Object.create(null);m.data.filter(x=>x.kind===kind).forEach(x=>{let g=ix[x.grp];if(!g){g=ix[x.grp]={n:x.grp,items:[],all:[]};gs.push(g)}g.all.push(x.id);if(x.active)g.items.push([x.name,x.price,x.minutes,x.id,x.description||''])});return gs};
+ D.cat=mk('menu');for(const n of st.data.menu_categories||[])if(!D.cat.some(g=>g.n===n))D.cat.push({n,items:[],all:[]});D.opts=mk('option');return true}
 async function refresh(){await loadAll();render()}
 async function dbSaveBk(id,r,vi){
  const start=new Date(`${r.date}T${fmt(r.start)}:00+09:00`),end=new Date(start.getTime()+r.min*60000),old=id?D.bk.find(b=>b.id===id):null;
@@ -227,9 +227,9 @@ function renderApp(){
   h+=`<div class="row" style="margin:18px 0 4px"><h3 style="font-weight:300;margin:0">メニュー・価格・施術時間</h3><button class="chip" onclick="S.sort=!S.sort;render()">${S.sort?'完了':'並び替え'}</button></div><p class="mute">${S.sort?'▲▼で順番を入れ替えます（お客様の予約画面にも反映されます）':'項目をタップして編集できます'}</p>`;
   const ar=(up,dn,u,d)=>`<span style="display:flex;gap:6px;flex:none"><button class="ib" ${u?'disabled style="opacity:.25"':''} onclick="${up}">▲</button><button class="ib" ${d?'disabled style="opacity:.25"':''} onclick="${dn}">▼</button></span>`;
   const sec=(k,list)=>list.map((g,gi)=>S.sort
-   ?`<div class="grp" style="display:flex;justify-content:space-between;align-items:center"><span>${esc(g.n)}</span>${ar(`mvG('${k}',${gi},-1)`,`mvG('${k}',${gi},1)`,gi===0,gi===list.length-1)}</div>`+g.items.map((it,i)=>`<div class="it" style="align-items:center"><span style="flex:1;min-width:0">${esc(it[0])}<div class="mute">${yen(it[1])} ／ ${it[2]}分</div></span>${ar(`mvI('${k}',${gi},${i},-1)`,`mvI('${k}',${gi},${i},1)`,i===0,i===g.items.length-1)}</div>`).join('')
+   ?`<div class="grp" style="display:flex;justify-content:space-between;align-items:center"><span>${esc(g.n)}</span>${ar(`mvG('${k}',${gi},-1)`,`mvG('${k}',${gi},1)`,!g.all.length||gi===0,!g.all.length||!list[gi+1]?.all.length)}</div>`+g.items.map((it,i)=>`<div class="it" style="align-items:center"><span style="flex:1;min-width:0">${esc(it[0])}<div class="mute">${yen(it[1])} ／ ${it[2]}分</div></span>${ar(`mvI('${k}',${gi},${i},-1)`,`mvI('${k}',${gi},${i},1)`,i===0,i===g.items.length-1)}</div>`).join('')
    :`<div class="grp" style="display:flex;justify-content:space-between;align-items:center"><span>${esc(g.n)}</span><button class="chip" onclick="op({t:'gr',k:'${k}',g:${gi}})">編集</button></div>`+g.items.map((it,i)=>`<button class="it" onclick="op({t:'it',k:'${k}',g:${gi},i:${i}})"><span style="flex:1;min-width:0">${esc(it[0])}${it[4]?`<div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it[4])}</div>`:''}</span><span class="mute" style="white-space:nowrap;text-align:right">${yen(it[1])}<br>${it[2]}分</span></button>`).join('')+`<button class="chip" onclick="op({t:'it',k:'${k}',g:${gi},i:-1})">＋ 項目を追加</button>`).join('');
-  h+=sec('cat',D.cat)+(S.sort?'':`<button class="chip" style="margin-top:14px" onclick="op({t:'it',k:'cat',i:-1})">＋ カテゴリーを追加</button>`)+`<h3 style="font-weight:300;margin:34px 0 0">オプション</h3>`+sec('opts',D.opts);
+  h+=sec('cat',D.cat)+(S.sort?'':`<button class="chip" style="margin-top:14px" onclick="op({t:'new-menu-category'})">＋ カテゴリーを追加</button>`)+`<h3 style="font-weight:300;margin:34px 0 0">オプション</h3>`+sec('opts',D.opts);
  }
  A.innerHTML=h+`<div class="bar"><div>${S.tab==='bk'?`<div style="display:flex;gap:10px"><button class="btn" onclick="op({t:'f'})">＋ 予約</button><button class="btn o" onclick="op({t:'pf'})">＋ 予定</button></div>`:''}<div class="tabs"><button class="${S.tab==='bk'?'on':''}" onclick="S.tab='bk';render()">予約</button><button class="${S.tab==='cu'?'on':''}" onclick="S.tab='cu';render()">お客様</button><button class="${S.tab==='rp'?'on':''}" onclick="S.tab='rp';render()">売上</button><button class="${S.tab==='mn'?'on':''}" onclick="S.tab='mn';render()">メニュー</button><button class="${S.tab==='st'?'on':''}" onclick="S.tab='st';S.stv=null;render()">設定</button></div></div></div>`;
  sheet();if(S.tab==='cu')cuList();bnPaint();bnLoad();
@@ -279,11 +279,39 @@ async function unlinkLine(k){const c=custs().find(x=>x.k===k);if(!c||!c.linked)r
 async function nudgeSend(k){const c=custs().find(x=>x.k===k),t=($('ndt')||{}).value||'';if(!t.trim()){$('fe').textContent='メッセージを入力してください';return}
  if(c.nudged&&daysAgo(c.nudged.slice(0,10))<30&&!confirm(`${c.nudged.slice(5,10).replace('-','/')}に送ったばかりです。もう一度送りますか？`))return;
  if(!confirm(`${c.name}様のLINEに送りますか？`))return;const r=await SB.rpc('admin_line_send',{p_ids:c.ids,p_text:t});if(r.error){$('fe').textContent='送れませんでした（LINE連携を確認してください）';return}await refresh();cl();alert('LINEを送りました')}
-async function saveGr(){const s=S.sheet,g=D[s.k][s.g],old=g.n,nw=$('gn').value.trim(),kind=s.k==='cat'?'menu':'option',er=m=>{$('fe').textContent=m};
- if(!nw)return er('カテゴリー名を入力してください');if(nw!==old&&D[s.k].some(x=>x.n===nw))return er('同じ名前のカテゴリーがあります');
- if(nw!==old){const r=await SB.from('menu_items').update({grp:nw}).eq('kind',kind).eq('grp',old);if(r.error)return er('保存できませんでした')}
- const map={...(D.set.optMap||{})};if(kind==='menu'){delete map[old];const v=$('go').value;if(v)map[nw]=v}else{for(const k in map)if(map[k]===old)map[k]=nw}
- const r2=await SB.from('salon_settings').update({opt_map:map,cat_photos:(()=>{const cp={...(D.set.photos||{})};if(kind==='menu'&&nw!==old&&cp[old]){cp[nw]=cp[old];delete cp[old]}return cp})(),...(kind==='menu'?{cat_desc:(()=>{const cd={...(D.set.cdesc||{})};delete cd[old];const v=(($('gdesc')||{}).value||'').trim();if(v)cd[nw]=v;return cd})()}:{})}).eq('id',1);if(r2.error)return er('オプションの設定を保存できませんでした');await refresh();cl()}
+async function saveMenuCategory(args,button){
+ if(button.disabled)return;
+ const sheet=S.sheet,err=$('fe');
+ button.disabled=true;
+ err.textContent='';
+ try{
+  const result=await SB.rpc('save_menu_category',args);
+  if(result.error||result.data!=='ok'){
+   err.textContent=({required:'カテゴリー名を入力してください',duplicate:'同じ名前のカテゴリーがあります'})[result.data]||'保存できませんでした';
+   return;
+  }
+  await refresh();
+  if(S.sheet===sheet)cl();
+ }finally{button.disabled=false}
+}
+function saveNewCategory(){
+ return saveMenuCategory({p_name:$('new-category').value.trim()},$('save-category'));
+}
+async function saveGr(){
+ const s=S.sheet,g=D[s.k][s.g],old=g.n,nw=$('gn').value.trim(),er=m=>{$('fe').textContent=m};
+ if(!nw)return er('カテゴリー名を入力してください');
+ if(nw!==old&&D[s.k].some(x=>x.n===nw))return er('同じ名前のカテゴリーがあります');
+ if(s.k==='cat')return saveMenuCategory({p_name:nw,p_old:old,p_option:$('go').value,p_description:$('gdesc').value.trim()},$('save-category'));
+ if(nw!==old){
+  const r=await SB.from('menu_items').update({grp:nw}).eq('kind','option').eq('grp',old);
+  if(r.error)return er('保存できませんでした');
+ }
+ const map={...(D.set.optMap||{})};
+ for(const k in map)if(map[k]===old)map[k]=nw;
+ const r=await SB.from('salon_settings').update({opt_map:map}).eq('id',1);
+ if(r.error)return er('オプションの設定を保存できませんでした');
+ await refresh();cl();
+}
 function mgList(){const s=S.sheet,q=toH(($('mq').value||'').replace(/[\s-]/g,'')).toLowerCase();
  const L=custs().filter(c=>c.k!==s.k&&(!q||(c.name.replace(/\s/g,'')+c.sk+c.tel.replace(/\D/g,'')).toLowerCase().includes(q))).sort((a,b)=>a.sk.localeCompare(b.sk,'ja')).slice(0,30);
  $('ml').innerHTML=L.map(c=>`<button class="it" onclick="doMerge(decodeURIComponent('${encodeURIComponent(c.k)}'))"><span>${esc(c.name)} 様<div class="mute">${esc(c.tel||'電話番号なし')}${c.linked?'　LINE連携済み':''}${c.last?'　最終来店 '+c.last.date.replace(/-/g,'/'):''}</div></span></button>`).join('')||'<p class="mute">見つかりません</p>'}
@@ -651,11 +679,12 @@ function sheet(){
   <div class="g2"><div><label>日付</label><input id="fd" type="date" value="${b.date}"></div><div><label>開始</label><select id="fs">${tm}</select></div><div><label>合計施術時間（分）</label><input id="fm" type="number" inputmode="numeric" step="5" value="${b.min}"></div><div><label>合計料金（円）</label><input id="fp" type="number" inputmode="numeric" value="${b.price}"></div></div><label>備考</label><input id="fo" value="${esc(b.memo||'')}"><div id="fe" class="err"></div><div class="sp"></div><button id="fbsave" class="btn" onclick="saveF('${s.id||''}')">保存</button><div class="sp"></div><button class="btn o" onclick="${s.id?`op({t:'bk',id:'${s.id}'})`:'cl()'}">戻る</button>`;
  }
  if(s.t==='it'){const L=D[s.k][s.g],it=s.i>=0?L.items[s.i]:['','',''];
-  h=`<h3>${L?`${s.i>=0?'項目を編集':'項目を追加'}（${esc(L.n)}）`:'カテゴリーを追加'}</h3>${L?'':'<label>カテゴリー名</label><input id="new-category" placeholder="例）アイブロウ"><p class="mute">カテゴリーに入れる最初のメニューを登録します。</p>'}<label>${L?'名称':'メニュー名'}</label><input id="en" value="${esc(it[0])}"><div class="g2"><div><label>料金（円）</label><input id="ep" type="number" inputmode="numeric" value="${it[1]}"></div><div><label>追加・施術時間（分）</label><input id="em" type="number" inputmode="numeric" value="${it[2]}"></div></div><label>説明文（お客様の予約画面に表示されます）</label><textarea id="ed" rows="3" maxlength="200" placeholder="例）自然なボリュームで、目元をやさしく印象づけます">${esc(it[4]||'')}</textarea><div id="fe" class="err"></div><div class="sp"></div><button class="btn" id="save-menu-item" onclick="saveI()">保存</button><div class="sp"></div>${s.i>=0?`<button class="btn d" onclick="delI()">この項目を削除</button><div class="sp"></div>`:''}<button class="btn o" onclick="cl()">閉じる</button>`;
+  h=`<h3>${s.i>=0?'項目を編集':'項目を追加'}（${esc(L.n)}）</h3><label>名称</label><input id="en" value="${esc(it[0])}"><div class="g2"><div><label>料金（円）</label><input id="ep" type="number" inputmode="numeric" value="${it[1]}"></div><div><label>追加・施術時間（分）</label><input id="em" type="number" inputmode="numeric" value="${it[2]}"></div></div><label>説明文（お客様の予約画面に表示されます）</label><textarea id="ed" rows="3" maxlength="200" placeholder="例）自然なボリュームで、目元をやさしく印象づけます">${esc(it[4]||'')}</textarea><div id="fe" class="err"></div><div class="sp"></div><button class="btn" id="save-menu-item" onclick="saveI()">保存</button><div class="sp"></div>${s.i>=0?`<button class="btn d" onclick="delI()">この項目を削除</button><div class="sp"></div>`:''}<button class="btn o" onclick="cl()">閉じる</button>`;
  }
 
+ if(s.t==='new-menu-category')h=`<h3>カテゴリーを追加</h3><label for="new-category">カテゴリー名</label><input id="new-category" placeholder="例）アイブロウ"><div id="fe" class="err"></div><div class="sp"></div><button class="btn" id="save-category" onclick="saveNewCategory()">保存</button><div class="sp"></div><button class="btn o" onclick="cl()">閉じる</button>`;
  if(s.t==='gr'){const g=D[s.k][s.g],isM=s.k==='cat',cur=(D.set.optMap||{})[g.n]||'';
-  h=`<h3>カテゴリーの編集</h3><label>カテゴリー名</label><input id="gn" value="${esc(g.n)}">`+(isM?`<label>このメニューで表示するオプション</label><select id="go"><option value="">なし</option>${D.opts.map(o=>`<option ${o.n===cur?'selected':''}>${esc(o.n)}</option>`).join('')}</select>`:'')+`${isM?catDescHtml(g.n)+catPhotoHtml(g.n):''}<p class="mute">変更は、お客様の予約画面にもすぐ反映されます。</p><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="saveGr()">保存</button><div class="sp"></div><button class="btn o" onclick="cl()">閉じる</button>`}
+  h=`<h3>カテゴリーの編集</h3><label>カテゴリー名</label><input id="gn" value="${esc(g.n)}">`+(isM?`<label>このメニューで表示するオプション</label><select id="go"><option value="">なし</option>${D.opts.map(o=>`<option ${o.n===cur?'selected':''}>${esc(o.n)}</option>`).join('')}</select>`:'')+`${isM?catDescHtml(g.n)+catPhotoHtml(g.n):''}<p class="mute">変更は、お客様の予約画面にもすぐ反映されます。</p><div id="fe" class="err"></div><div class="sp"></div><button class="btn" id="save-category" onclick="saveGr()">保存</button><div class="sp"></div><button class="btn o" onclick="cl()">閉じる</button>`}
  if(s.t==='nd'){const c=custs().find(x=>x.k===s.k);if(!c){cl();return}h=`<h3>${esc(c.name)} 様にLINEを送る</h3><p class="mute">最終来店 ${c.last?c.last.date.replace(/-/g,'/'):'-'}　${c.last?esc(c.last.item):''}</p><label>メッセージ（送る前に自由に直せます）</label><textarea id="ndt" rows="9">${esc(nudgeMsg(c))}</textarea><p class="mute">ひな形は、設定の「お客様への案内」で変えられます。1回送るごとに、LINEの通数を1通使います。</p><div id="fe" class="err"></div><div class="sp"></div><button class="btn" onclick="nudgeSend(decodeURIComponent('${encK(c.k)}'))">送る</button><div class="sp"></div><button class="btn o" onclick="cl()">閉じる</button>`}
  if(s.t==='fe'){if(!S.fe||S.fe.id!==s.id){const r=ftRow(s.id);if(!r){cl();return}S.fe={id:r.id,title:r.title,active:r.active,def:JSON.parse(JSON.stringify(r.def))}}h=feHtml()}
  if(s.t==='fv'){if(!S.fvd||S.fvd.id!==s.id){h='<p class="mute" style="text-align:center;padding:30px 0">読み込み中…</p>';if(!S.fvl||S.fvl!==s.id){S.fvl=s.id;fvLoad(s.id)}}else h=fvHtml(S.fvd)}
@@ -739,7 +768,7 @@ function adminOptToggle(id){const f=S.bkOpts,before=adminOptTotal();
   if(/^(当店|他店).*オフ/.test(o[0]))rows.filter(x=>/^(当店|他店).*オフ/.test(x[0])).forEach(x=>f.ids.delete(x[3]));f.ids.add(id)}}
  f.legacy=false;const after=adminOptTotal();$('fm').value=+$('fm').value+after.min-before.min;$('fp').value=+$('fp').value+after.price-before.price;
  $('aopts').innerHTML=adminOptsHtml();adminOptReady()}
-function adminMenusHtml(){const f=S.bkOpts,vs=f.vis||[];const opts=v=>'<option value="">選択してください</option>'+D.cat.map((g,gi)=>'<optgroup label="'+esc(g.n)+'">'+g.items.map((x,i)=>{const k=gi+':'+i;return '<option value="'+k+'" '+(k===v?'selected':vs.includes(k)?'disabled':'')+'>'+esc(x[0])+'</option>'}).join('')+'</optgroup>').join('');
+function adminMenusHtml(){const f=S.bkOpts,vs=f.vis||[];const opts=v=>'<option value="">選択してください</option>'+D.cat.map((g,gi)=>g.items.length?'<optgroup label="'+esc(g.n)+'">'+g.items.map((x,i)=>{const k=gi+':'+i;return '<option value="'+k+'" '+(k===v?'selected':vs.includes(k)?'disabled':'')+'>'+esc(x[0])+'</option>'}).join('')+'</optgroup>':'').join('');
 return (vs.length?vs:['']).map((v,i)=>'<div style="display:flex;gap:8px;margin-bottom:8px"><select onchange="pickIt('+i+',this.value)">'+opts(v)+'</select>'+(vs.length>1?'<button class="chip" onclick="pickIt('+i+',\'\')">×</button>':'')+'</div>').join('')+'<button class="chip" onclick="adminAddMenu()">＋ メニューを追加</button>'}
 function adminAddMenu(){const f=S.bkOpts;if(!f.vis.length||f.vis.includes(''))return;f.vis.push('');$('fi').innerHTML=adminMenusHtml()}
 function pickIt(i,v){const f=S.bkOpts;const vs=[...f.vis];vs[i]=v;f.vis=vs.filter(Boolean);f.vi=f.vis[0]||'';f.ids=new Set([...f.ids].filter(id=>adminOptRows().some(o=>o[3]===id)));f.legacy=false;f.none=false;const rows=f.vis.map(k=>{const [g,j]=k.split(':');return D.cat[g].items[j]});const o=adminOptTotal();$('fm').value=rows.reduce((n,x)=>n+Number(x[2]),o.min);$('fp').value=rows.reduce((n,x)=>n+Number(x[1]),o.price);$('fi').innerHTML=adminMenusHtml();$('aopts').innerHTML=adminOptsHtml();adminOptReady()}
@@ -793,9 +822,7 @@ async function cancelB(id){const r=await SB.from('bookings').update({status:'can
 async function saveI(){
  const s=S.sheet,button=$('save-menu-item'),err=$('fe');
  if(button.disabled)return;
- const group=D[s.k][s.g],category=group?group.n:$('new-category').value.trim();
- if(!category){err.textContent='カテゴリー名を入力してください';return}
- if(!group&&D.cat.some(g=>g.n===category)){err.textContent='同じ名前のカテゴリーがあります';return}
+ const group=D[s.k][s.g];
  const name=$('en').value.trim(),price=$('ep').valueAsNumber,minutes=$('em').valueAsNumber;
  if(!name||!Number.isFinite(price)||!Number.isFinite(minutes)){err.textContent='名称・料金・時間を入力してください';return}
  const item={name,price,minutes,description:$('ed').value.trim()||null};
@@ -805,7 +832,7 @@ async function saveI(){
   const menu=SB.from('menu_items');
   const result=s.i>=0
    ?await menu.update(item).eq('id',group.items[s.i][3])
-   :await menu.insert({...item,kind:s.k==='cat'?'menu':'option',grp:category,sort:Math.floor(Date.now()/1000)});
+   :await menu.insert({...item,kind:s.k==='cat'?'menu':'option',grp:group.n,sort:Math.floor(Date.now()/1000)});
   if(result.error){err.textContent='保存できませんでした';return}
   await refresh();
   if(S.sheet===s)cl();
